@@ -185,26 +185,11 @@ class ModelCatalog {
 
   static const ModelProfile plantVillage = ModelProfile(
     id: 'plantvillage',
-    displayName: 'Multi-cultures (général)',
-    assetPath: 'assets/models/plantvillage/model_int8.tflite',
-    labelsAssetPath: 'assets/models/plantvillage/class_names.json',
-    inputSize: 160,
-    cultures: [
-      'Tomate',
-      'Maïs',
-      'Pomme de terre',
-      'Piment',
-      'Pomme',
-      'Cerise',
-      'Vigne',
-      'Orange',
-      'Pêche',
-      'Fraise',
-      'Soja',
-      'Courge',
-      'Framboise',
-      'Myrtille',
-    ],
+    displayName: 'Tomate et maïs',
+    assetPath: 'assets/models/tomate_mais/model.tflite',
+    labelsAssetPath: 'assets/models/tomate_mais/class_names.json',
+    inputSize: 224,
+    cultures: ['Tomate', 'Maïs'],
     outputsProbabilities: true,
   );
 

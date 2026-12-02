@@ -14,21 +14,16 @@
   },
   {
     "id": "plantvillage",
-    "version": "plantvillage-int8-39",
-    "display_name": "Multi-cultures (général)",
-    "asset_path": "assets/models/plantvillage/model_int8.tflite",
-    "labels_path": "assets/models/plantvillage/class_names.json",
-    "input_size": 160,
-    "num_classes": 39,
-    "released_at": "2026-05-01T00:00:00Z",
+    "version": "tomate-mais-2026-12-01-e5e88883",
+    "display_name": "Tomate et maïs",
+    "asset_path": "assets/models/tomate_mais/model.tflite",
+    "labels_path": "assets/models/tomate_mais/class_names.json",
+    "input_size": 224,
+    "num_classes": 14,
+    "released_at": "2026-12-01T00:00:00Z",
     "min_app_version": "1.0.0",
-    "source": "huggingface.co/Ashish094562/Plant-Disease-INT8-model",
-    "license": "MIT",
-    "cultures": [
-      "Tomate", "Maïs", "Pomme de terre", "Piment",
-      "Pomme", "Cerise", "Vigne", "Orange", "Pêche",
-      "Fraise", "Soja", "Courge", "Framboise", "Myrtille"
-    ],
-    "sha256": "2332938836c4d6a87b9a8730ee8941a3e4747dda060a3ebc691933d24d7956df"
+    "source": "PlantVillage (spMohanty/PlantVillage-Dataset, raw/color)",
+    "cultures": ["Tomate", "Maïs"],
+    "sha256": "e5e888836c02491c5af0e7a6063779ccfcb3d0752c08f32ef4797a36d094d7a2"
   }
 ]

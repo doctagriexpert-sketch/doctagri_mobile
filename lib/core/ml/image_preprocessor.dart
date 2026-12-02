@@ -56,8 +56,9 @@ PreprocessedImage _preprocessIsolate(_PreprocessArgs args) {
   }
 
   final size = args.inputSize;
+  final oriented = img.bakeOrientation(imageData);
   final resized = img.copyResize(
-    imageData,
+    oriented,
     width: size,
     height: size,
     interpolation: img.Interpolation.linear,

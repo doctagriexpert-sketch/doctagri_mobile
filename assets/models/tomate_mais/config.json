@@ -1,0 +1,106 @@
+{
+  "modele": "model.tflite",
+  "version": "tomate-mais-2026-12-01-e5e88883",
+  "sha256": "e5e888836c02491c5af0e7a6063779ccfcb3d0752c08f32ef4797a36d094d7a2",
+  "entree": {
+    "forme": [
+      1,
+      224,
+      224,
+      3
+    ],
+    "type": "float32",
+    "valeurs": "pixels RGB normalisés ImageNet, comme image_preprocessor.dart (mean et std par défaut)"
+  },
+  "sortie": "une probabilité par classe (softmax inclus), dans l'ordre de class_names.json",
+  "regles_application": {
+    "kConfidenceThreshold": 0.5,
+    "kAmbiguityMargin": 0.1,
+    "kMaxEntropyForConfidentDiagnosis": 0.6
+  },
+  "classes": [
+    {
+      "index": 0,
+      "label": "Corn___Cercospora_leaf_spot Gray_leaf_spot",
+      "nom_fr": "Cercosporiose du maïs"
+    },
+    {
+      "index": 1,
+      "label": "Corn___Common_rust",
+      "nom_fr": "Rouille commune du maïs"
+    },
+    {
+      "index": 2,
+      "label": "Corn___Northern_Leaf_Blight",
+      "nom_fr": "Helminthosporiose du maïs"
+    },
+    {
+      "index": 3,
+      "label": "Corn___healthy",
+      "nom_fr": "Maïs en bonne santé"
+    },
+    {
+      "index": 4,
+      "label": "Tomato___Bacterial_spot",
+      "nom_fr": "Tache bactérienne de la tomate"
+    },
+    {
+      "index": 5,
+      "label": "Tomato___Early_blight",
+      "nom_fr": "Alternariose de la tomate"
+    },
+    {
+      "index": 6,
+      "label": "Tomato___Late_blight",
+      "nom_fr": "Mildiou de la tomate"
+    },
+    {
+      "index": 7,
+      "label": "Tomato___Leaf_Mold",
+      "nom_fr": "Cladosporiose de la tomate"
+    },
+    {
+      "index": 8,
+      "label": "Tomato___Septoria_leaf_spot",
+      "nom_fr": "Septoriose de la tomate"
+    },
+    {
+      "index": 9,
+      "label": "Tomato___Spider_mites Two-spotted_spider_mite",
+      "nom_fr": "Acariens (tétranyques) de la tomate"
+    },
+    {
+      "index": 10,
+      "label": "Tomato___Target_Spot",
+      "nom_fr": "Tache cible de la tomate"
+    },
+    {
+      "index": 11,
+      "label": "Tomato___Tomato_Yellow_Leaf_Curl_Virus",
+      "nom_fr": "TYLCV (jaunissement et frisolée)"
+    },
+    {
+      "index": 12,
+      "label": "Tomato___Tomato_mosaic_virus",
+      "nom_fr": "Virus de la mosaïque (ToMV)"
+    },
+    {
+      "index": 13,
+      "label": "Tomato___healthy",
+      "nom_fr": "Tomate en bonne santé"
+    }
+  ],
+  "modele_de_depart": "MobileNetV3Large (ImageNet)",
+  "source_donnees": "PlantVillage, dépôt spMohanty/PlantVillage-Dataset, dossier raw/color. Hughes, D. P., Salathé, M. (2015). An open access repository of images on plant health to enable the development of mobile disease diagnostics. arXiv:1511.08060. Mohanty, S. P., Hughes, D. P., Salathé, M. (2016). Using deep learning for image-based plant disease detection. Frontiers in Plant Science 7:1419. https://doi.org/10.3389/fpls.2016.01419",
+  "date": "2026-12-01",
+  "resultats_test": {
+    "photos": 2489,
+    "exactitude": 0.9683,
+    "f1_moyen": 0.9673,
+    "part_avec_reponse": 0.9904,
+    "exactitude_quand_il_repond": 0.9744,
+    "devine_avec_les_bords_seuls": 0.6758,
+    "diagnostic_sur_autres_cultures": 0.885
+  },
+  "resultats_togo": null
+}

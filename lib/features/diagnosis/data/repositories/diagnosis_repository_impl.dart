@@ -123,6 +123,62 @@ bool isBackgroundLabel(String label) {
       lower.contains('leaves');
 }
 
+/// Format de tampon utilisé pour lire la sortie d'un modèle TFLite.
+enum TensorBufferKind { uint8, float32, nestedList }
+
+TensorBufferKind tensorBufferKindFor(TensorType outputType) {
+  if (outputType == TensorType.uint8) return TensorBufferKind.uint8;
+  if (outputType == TensorType.float32) return TensorBufferKind.float32;
+  return TensorBufferKind.nestedList;
+}
+
+/// Alloue le tampon de sortie adapté au type de tenseur TFLite.
+///
+/// Pour `uint8` et `float32`, on utilise un `ByteBuffer` plat (`Uint8List` /
+/// `Float32List`) afin d'éviter les conversions et listes `List<dynamic>` dans
+/// `tflite_flutter`.
+Object createOutputBuffer(TensorBufferKind kind, int numClasses) {
+  switch (kind) {
+    case TensorBufferKind.uint8:
+      return Uint8List(numClasses).buffer;
+    case TensorBufferKind.float32:
+      return Float32List(numClasses).buffer;
+    case TensorBufferKind.nestedList:
+      return List<List<double>>.generate(
+        1,
+        (_) => List<double>.filled(numClasses, 0.0),
+      );
+  }
+}
+
+/// Extrait un `List<double>` typé depuis le tampon de sortie TFLite.
+List<double> readRawOutputValues(
+  Object output,
+  TensorBufferKind kind,
+  int numClasses, {
+  int zeroPoint = 0,
+  double scale = 0.0,
+}) {
+  switch (kind) {
+    case TensorBufferKind.uint8:
+      final rawOutput = (output as ByteBuffer).asUint8List(0, numClasses);
+      return List<double>.generate(
+        numClasses,
+        (i) => (rawOutput[i] - zeroPoint) * scale,
+      );
+    case TensorBufferKind.float32:
+      return List<double>.from(
+        (output as ByteBuffer).asFloat32List(0, numClasses),
+      );
+    case TensorBufferKind.nestedList:
+      final row = (output as List)[0] as List;
+      return List<double>.generate(
+        numClasses,
+        (i) => (row[i] as num).toDouble(),
+      );
+  }
+}
+
 @LazySingleton(as: DiagnosisRepository)
 class DiagnosisRepositoryImpl implements DiagnosisRepository {
   final DiseaseKnowledgeRepository knowledgeRepository;
@@ -369,40 +425,28 @@ class DiagnosisRepositoryImpl implements DiagnosisRepository {
     final labels = loaded.labels;
     final outputTensor = interpreter.getOutputTensor(0);
     final outputShape = outputTensor.shape;
-    final outputType = outputTensor.type;
-    final numClasses = outputShape[1];
+    final outputKind = tensorBufferKindFor(outputTensor.type);
+    final numClasses = outputShape.last;
 
-    dynamic output;
-    if (outputType == TensorType.uint8) {
-      output = Uint8List(numClasses).buffer;
-    } else {
-      output = List.generate(1, (_) => List.filled(numClasses, 0.0));
-    }
+    final Object output = createOutputBuffer(outputKind, numClasses);
 
     final inputTensor = interpreter.getInputTensor(0);
     final inputType = inputTensor.type;
 
-    final dynamic input = inputType == TensorType.uint8
+    final Object input = inputType == TensorType.uint8
         ? preprocessed.uint8Pixels.buffer
         : preprocessed.float32Input.buffer;
 
     interpreter.run(input, output);
 
-    final List<double> rawValues;
-    if (outputType == TensorType.uint8) {
-      final quantParams = outputTensor.params;
-      final rawOutput = (output as ByteBuffer).asUint8List();
-      rawValues = List<double>.generate(
-        numClasses,
-        (i) => (rawOutput[i] - quantParams.zeroPoint) * quantParams.scale,
-      );
-    } else {
-      final rawList = output[0];
-      rawValues = rawList
-          .map<num>((e) => e as num)
-          .map((e) => e.toDouble())
-          .toList();
-    }
+    final quantParams = outputTensor.params;
+    final List<double> rawValues = readRawOutputValues(
+      output,
+      outputKind,
+      numClasses,
+      zeroPoint: quantParams.zeroPoint,
+      scale: quantParams.scale,
+    );
 
     // Les modèles embarqués exportent une couche softmax finale : leur sortie
     // est DÉJÀ une distribution de probabilités. Leur ré-appliquer un softmax

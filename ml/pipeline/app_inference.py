@@ -55,11 +55,12 @@ def preprocess(img_path: str, input_size: int, input_dtype) -> np.ndarray:
     Resize BILINEAR ; uint8 brut si le modèle attend de l'uint8, sinon
     normalisation ImageNet. Voir module docstring.
     """
-    from PIL import Image
+    from PIL import Image, ImageOps
 
-    img = Image.open(img_path).convert("RGB").resize(
-        (input_size, input_size), Image.BILINEAR
-    )
+    with Image.open(img_path) as raw_img:
+        img = ImageOps.exif_transpose(raw_img).convert("RGB").resize(
+            (input_size, input_size), Image.BILINEAR
+        )
     pixels = np.array(img, dtype=np.uint8)
     if input_dtype == np.uint8:
         return pixels[np.newaxis, ...]
