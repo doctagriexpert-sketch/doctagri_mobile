@@ -19,6 +19,7 @@ __pycache__/
 
 # Données ML locales (photos terrain, rapports d'analyse) — jamais commitées
 /data/
+ml/datasets/
 
 # Analysis & Logs
 analysis*.txt

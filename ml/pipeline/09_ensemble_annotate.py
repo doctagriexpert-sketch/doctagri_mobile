@@ -11,17 +11,17 @@ Barrière 1 : Taxonomie unifiée (aligne PlantVillage, Cassava et VLM sur une on
 Barrière 2 : Calibration de température (élimine la sur-confiance INT8, double-softmax évité).
 Barrière 3 : Détection hors-domaine & décalage de terrain (rejet de fond, entropie de Shannon, marge).
 
-Modèles intégrés au comité :
+Modèles intégrés au comité (périmètre Tomate & Maïs) :
+  - Modèle 1 : Tomate & Maïs Float16 TFLite (`assets/models/tomate_mais/model.tflite` - 14 classes)
   - Modèles Hugging Face (5 architectures complémentaires) :
-      1. HF ViT Tomate (`wellCh4n/tomato-leaf-disease-classification-vit` - 10 classes)
-      2. HF ResNet-50 Tomate (`wellCh4n/tomato-leaf-disease-classification-resnet50` - 10 classes)
-      3. HF ResNet-18 PlantVillage (`neghani/plantvillage-resnet18` - 38 classes)
-      4. HF MobileNetV2 PlantVillage (`neghani/plantvillage-mobilenetv2` - 38 classes)
-      5. HF ConvNeXt-Tiny PlantVillage (`JohnSupertramp2026/convnext-tiny-plantvillage` - 38 classes)
-  - Modèle 6 : PlantVillage INT8 TFLite (39 classes, EfficientNet-B0 local)
-  - Modèle 7 : Cassava Float16 TFLite (6 classes manioc, MobileNetV3 local)
-  - Modèle 8 (Optionnel) : Keras MobileNetV2 (38 classes, plant_disease_model.keras)
-  - Modèle 9 (Optionnel) : VLM (Claude / Gemini vision ou CSV pré-généré de 08_vlm_label.py)
+      2. HF ViT Tomate (`wellCh4n/tomato-leaf-disease-classification-vit` - 10 classes)
+      3. HF ResNet-50 Tomate (`wellCh4n/tomato-leaf-disease-classification-resnet50` - 10 classes)
+      4. HF ResNet-18 PlantVillage (`neghani/plantvillage-resnet18` - 38 classes)
+      5. HF MobileNetV2 PlantVillage (`neghani/plantvillage-mobilenetv2` - 38 classes)
+      6. HF ConvNeXt-Tiny PlantVillage (`JohnSupertramp2026/convnext-tiny-plantvillage` - 38 classes)
+  - Modèle 7 (Optionnel) : Keras MobileNetV2 (38 classes, plant_disease_model.keras)
+  - Modèle 8 (Optionnel) : VLM (Claude / Gemini vision ou CSV pré-généré de 08_vlm_label.py)
+  (L'ancien `PlantVillage_INT8` `model_int8.tflite` et `Cassava_FP16` ont été retirés des votants.)
 
 Usage :
     # 1) Annotation des photos de terrain avec les modèles TFLite + VLM CSV existant :
@@ -236,21 +236,17 @@ class CommitteeDecision:
     model_details: List[Dict[str, Any]] = field(default_factory=list)
 
 
+TARGET_CROPS = {"Tomato", "Tomate", "Corn", "Maïs", "Mais", "Piment/Tomate"}
+
 MODEL_CULTURE_DOMAINS = {
-    "PlantVillage_INT8": {
-        "Tomato", "Corn", "Potato", "Apple", "Grape", "Pepper",
-        "Peach", "Strawberry", "Soybean", "Squash", "Cherry",
-        "Orange", "Blueberry", "Raspberry", "Poivron", "Tomate",
-        "Maïs", "Pomme de terre", "Vigne"
-    },
+    "Tomate_Mais_TFLite": {"Tomato", "Corn", "Tomate", "Maïs"},
     "Keras_MobileNetV2": {
         "Tomato", "Corn", "Potato", "Apple", "Grape", "Pepper",
         "Peach", "Strawberry", "Soybean", "Squash", "Cherry",
         "Orange", "Blueberry", "Raspberry", "Poivron", "Tomate",
         "Maïs", "Pomme de terre", "Vigne"
     },
-    "Cassava_FP16": {"Cassava", "Manioc"},
-    # 5 modèles Hugging Face spécialisés
+    # 5 modèles Hugging Face
     "HF_ViT_Tomato": {"Tomato", "Tomate", "Piment/Tomate"},
     "HF_ResNet50_Tomato": {"Tomato", "Tomate", "Piment/Tomate"},
     "HF_ResNet18_PV": {
@@ -338,36 +334,49 @@ class EnsembleAnnotator:
                 )
 
         # 2. Détermination de la culture cible prédominante
-        # Priorité aux modèles généralistes (PlantVillage, VLM, Keras) pour identifier la culture.
-        # Un spécialiste mono-culture (ex: HF_ViT_Tomato) ne peut pas imposer sa culture si un
-        # modèle multi-cultures ou VLM identifie une autre culture (ex: Laitue, Manioc).
+        # Priorité au VLM (seul modèle sachant reconnaître Laitue, Manioc, Oignon, etc.),
+        # puis aux modèles généralistes / bi-cultures pour identifier la culture.
+        vlm_crops: Dict[str, float] = {}
         generalist_crops: Dict[str, float] = {}
         all_crops: Dict[str, float] = {}
         for p in predictions:
             crop = extract_culture(p.canonical_label)
             if crop not in ("Autre", "Indéterminé", "BACKGROUND_REJECT", "OUT_OF_DOMAIN"):
                 all_crops[crop] = all_crops.get(crop, 0.0) + p.confidence
-                if p.model_name in ("VLM_Vision", "PlantVillage_INT8", "Keras_MobileNetV2"):
+                if p.model_name == "VLM_Vision":
+                    vlm_crops[crop] = vlm_crops.get(crop, 0.0) + p.confidence
+                elif p.model_name in (
+                    "Tomate_Mais_TFLite",
+                    "Keras_MobileNetV2",
+                    "HF_ResNet18_PV",
+                    "HF_MobileNetV2_PV",
+                    "HF_ConvNeXt_PV",
+                ):
                     generalist_crops[crop] = generalist_crops.get(crop, 0.0) + p.confidence
 
-        if generalist_crops:
+        if vlm_crops:
+            top_crop = max(vlm_crops.items(), key=lambda x: x[1])[0]
+        elif generalist_crops:
             top_crop = max(generalist_crops.items(), key=lambda x: x[1])[0]
         elif all_crops:
             top_crop = max(all_crops.items(), key=lambda x: x[1])[0]
         else:
             top_crop = "Indéterminé"
 
-        # Si aucune culture couverte par le catalogue n'est trouvée
-        if top_crop == "Indéterminé":
+        # Si aucune culture ou une culture hors périmètre Tomate & Maïs est détectée
+        if top_crop == "Indéterminé" or not any(
+            t.lower() in top_crop.lower() or top_crop.lower() in t.lower()
+            for t in TARGET_CROPS
+        ):
             return CommitteeDecision(
                 decision="REJECTED_UNUSABLE",
                 final_label="OUT_OF_DOMAIN",
-                final_crop="Hors-catalogue",
+                final_crop=top_crop if top_crop != "Indéterminé" else "Hors-catalogue",
                 confidence=1.0,
                 agreement=f"{len(predictions)}/{len(predictions)}",
                 entropy=0.0,
                 margin=1.0,
-                reason="Culture hors du catalogue DoctAgri ou photo sans végétal identifié",
+                reason=f"Culture hors périmètre Tomate & Maïs ({top_crop}) ou photo sans végétal identifié",
                 model_details=details,
             )
 
@@ -541,23 +550,18 @@ class ModelCommittee:
         self.models: List[Tuple[str, Any, float]] = []  # (nom, instance/loader, temperature)
         self.vlm_cache: Dict[str, Dict[str, Any]] = {}
 
-        # 1. Modèle PlantVillage INT8 (Généraliste - 39 classes)
-        pv_model_path = REPO_ROOT / "assets" / "models" / "plantvillage" / "model_int8.tflite"
-        pv_labels_path = REPO_ROOT / "assets" / "models" / "plantvillage" / "class_names.json"
-        if pv_model_path.exists() and pv_labels_path.exists():
-            print(f"[+] Modèle 1 chargé : PlantVillage INT8 ({pv_model_path.name})")
-            m1 = SafeTFLiteModel(str(pv_model_path), str(pv_labels_path), temperature=1.2)
-            self.models.append(("PlantVillage_INT8", m1, 1.2))
-        else:
-            print(f"[!] Modèle PlantVillage absent : {pv_model_path}")
+        # L'ancien modèle PlantVillage INT8 (model_int8.tflite) et le modèle Manioc
+        # (Cassava_FP16) ont été retirés : le comité cible désormais uniquement Tomate & Maïs.
 
-        # 2. Modèle Manioc Float16 (Spécialiste - 6 classes)
-        cas_model_path = REPO_ROOT / "assets" / "models" / "model.tflite"
-        cas_labels_path = REPO_ROOT / "assets" / "models" / "labels.txt"
-        if cas_model_path.exists() and cas_labels_path.exists():
-            print(f"[+] Modèle 2 chargé : Cassava Float16 ({cas_model_path.name})")
-            m2 = SafeTFLiteModel(str(cas_model_path), str(cas_labels_path), temperature=1.0)
-            self.models.append(("Cassava_FP16", m2, 1.0))
+        # 1. Modèle Tomate & Maïs TFLite (14 classes : 10 Tomate + 4 Maïs)
+        tm_model_path = REPO_ROOT / "assets" / "models" / "tomate_mais" / "model.tflite"
+        tm_labels_path = REPO_ROOT / "assets" / "models" / "tomate_mais" / "class_names.json"
+        if tm_model_path.exists() and tm_labels_path.exists():
+            print(f"[+] Modèle 1 chargé : Tomate & Maïs TFLite ({tm_model_path.name})")
+            m1 = SafeTFLiteModel(str(tm_model_path), str(tm_labels_path), temperature=1.0)
+            self.models.append(("Tomate_Mais_TFLite", m1, 1.0))
+        else:
+            print(f"[!] Modèle Tomate & Maïs absent : {tm_model_path}")
 
         # 3. Les 5 modèles Hugging Face (Diversité architecturale & spécialisation)
         if use_hf:

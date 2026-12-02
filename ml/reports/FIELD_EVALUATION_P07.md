@@ -5,7 +5,7 @@
 **Évaluateur / Mentor cible** : Uriel Nguefack Yefou (YULCOM Technologies)  
 **Modèle évalué** : `assets/models/plantvillage/model_int8.tflite` (EfficientNet-B0 INT8, 160x160)  
 
-## 1. Synthèse Exécutive (Niveau de Preuve : Passage au Niveau 3/4)
+## 1. Synthèse Exécutive
 
 Ce rapport consigne la première évaluation rigoureuse du modèle mobile embarqué sur les photos réelles de terrain collectées au **Togo** (`data/field_photos/`), en appliquant fidèlement les barrières de décision implémentées dans l'application mobile.
 

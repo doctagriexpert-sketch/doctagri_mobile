@@ -178,7 +178,7 @@ def evaluate_field():
         f.write("**Évaluateur / Mentor cible** : Uriel Nguefack Yefou (YULCOM Technologies)  \n")
         f.write("**Modèle évalué** : `assets/models/plantvillage/model_int8.tflite` (EfficientNet-B0 INT8, 160x160)  \n\n")
 
-        f.write("## 1. Synthèse Exécutive (Niveau de Preuve : Passage au Niveau 3/4)\n\n")
+        f.write("## 1. Synthèse Exécutive\n\n")
         f.write(
             "Ce rapport consigne la première évaluation rigoureuse du modèle mobile embarqué "
             "sur les photos réelles de terrain collectées au **Togo** (`data/field_photos/`), "
