@@ -107,12 +107,13 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 
-# AI Agents & Automation (Local Prompts, Skills & Internal Notes)
-AGENTS.md
+# AI Agents & Automation (Local Prompts & Internal Notes)
+# AGENTS.md et skills/ sont volontairement VERSIONNES : un agent travaillant
+# depuis un clone ou en CI doit pouvoir les lire, et scripts/check_docs.py les
+# exige. Les ignorer rendait le job CI `repository` rouge sur master.
 .agents/
 .claude/
 .qodo/
-skills/
 skills-lock.json
 *.agent.md
 .cursor/

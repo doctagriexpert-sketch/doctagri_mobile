@@ -18,7 +18,7 @@ pas de personne ou d'échéance fictive.
 | OBS-01 | P2 | Monitoring annoncé mais non démontré | Outil choisi, événements minimaux, accès et alertes vérifiés |
 | QA-01 | Résolue localement | Contrôles locaux complets réussis le 13 octobre 2026 | Voir le rapport de correction ; CI distante non exécutée |
 | QA-02 | P2 | Avertissement React Compiler pour TanStack Virtual et bundle dashboard de 517 ko | Compatibilité de la virtualisation vérifiée avant activation du compilateur ; découpage du bundle mesuré |
-| DOC-01 | P1 | `AGENTS.md` et `skills/` sont ignorés par git : absents de tout clone, donc le job CI `repository` est rouge sur `master` depuis le 15 novembre 2026, le contrôle de syntaxe Python qui le suit n'est jamais exécuté, et les instructions du skill ML ne peuvent pas être corrigées dans le dépôt | Décider si ces fichiers sont versionnés ou locaux, puis aligner `.gitignore`, `scripts/check_docs.py` et les liens de `CONTRIBUTING.md` / `docs/README.md` sur ce choix |
+| DOC-01 | Résolue le 8 décembre 2026 | `AGENTS.md` et `skills/` étaient ignorés par git : absents de tout clone, donc job CI `repository` rouge sur `master` depuis le 15 novembre 2026, contrôle de syntaxe Python jamais exécuté, et instructions du skill ML incorrigibles | Fichiers remis sous suivi et corrigés ; `quality.py repository` passe. Voir le détail plus bas |
 | DOC-02 | P1 avant diffusion | `landing/index.html` annonce le diagnostic des maladies du manioc (CBB, CBSD, CGM, CMD), capacité que l'application n'a plus | Page alignée sur le périmètre réel (tomate et maïs), ou périmètre élargi puis mesuré avant de le promettre |
 | DOC-03 | P1 avant le prochain entraînement | La partie 11 du notebook actif dit de mettre à jour `assets/models/registry.json`, fichier retiré du dépôt, et justifie l'identifiant `'plantvillage'` par `culture_detector.dart`, module retiré | Partie 11 du notebook relue et alignée sur la disposition actuelle, dans un changement qui touche `ml/notebooks/` |
 | ML-04 | P2 | `ModelCatalog.plantVillage` garde l'identifiant `'plantvillage'` en chargeant `tomate_mais`, et trois commentaires de `lib/` décrivent encore deux modèles embarqués | Identifiant et commentaires alignés sur le modèle unique, dans un changement qui touche `lib/` |
@@ -195,7 +195,7 @@ note d'en-tête : `ml/reports/FIELD_EVALUATION_P07.md`,
 et les migrations `dashboard/supabase/`. Les constats non corrigés sont
 ci-dessous.
 
-- **DOC-01 (P1, non résolue)** : `.gitignore` ignore `AGENTS.md` et `skills/`
+- **DOC-01 (résolue le 8 décembre 2026)** : `.gitignore` ignorait `AGENTS.md` et `skills/`
   (lignes 111 et 115), retirés du suivi par le commit `f2e07b0` du
   15 novembre 2026. Trois conséquences mesurées :
   1. `python scripts/quality.py repository` **échoue dans tout clone neuf**, et
@@ -231,26 +231,30 @@ ci-dessous.
      conclusion reste juste pour le modèle actif, la prémisse « quantifiés » ne
      l'est plus.
   3. Un agent qui travaille depuis un clone neuf ne voit aucune de ces règles.
-  Résolution, deux options exclusives. Le dépôt est public : le choix engage la
-  publication des règles d'agent, il n'est pas pris ici.
+  **Résolution retenue par le porteur du projet, appliquée le 8 décembre 2026 :
+  versionner.** `AGENTS.md` et `skills/` sont retirés de `.gitignore` et remis
+  sous suivi, à partir de leur dernière version suivie (`f2e07b0^`). Le dépôt
+  étant public, ces fichiers le deviennent ; ils ne contiennent que des règles
+  d'ingénierie, aucun secret ni identifiant. Les quatre affirmations périmées
+  du skill ML sont corrigées, et `AGENTS.md` gagne deux repères qui manquaient :
+  le modèle embarqué est unique et attend du float32, et il est à monde fermé —
+  donc ne pas répondre au défaut hors-domaine par un réglage de seuil ni par la
+  réintroduction des couches retirées.
 
-  - **Versionner** `AGENTS.md` et `skills/` : les retirer de `.gitignore`,
-    reprendre la dernière version suivie (`f2e07b0^`) en corrigeant les quatre
-    affirmations périmées ci-dessus, puis commiter. La CI redevient verte et un
-    agent travaillant depuis un clone voit enfin les règles. Le contenu de ces
-    fichiers est constitué de règles d'ingénierie, sans secret ni identifiant,
-    mais il devient public.
-  - **Les garder locaux** : retirer `AGENTS.md` de la liste de fichiers de
-    `scripts/check_docs.py`, et retirer les liens qui y mènent depuis
-    `CONTRIBUTING.md` et `docs/README.md` — sans quoi ces deux documents
-    gardent un lien mort pour tout lecteur du dépôt. La CI redevient verte,
-    mais tout agent travaillant depuis un clone ou en CI continue de ne voir
-    aucune des règles du projet, y compris celles sur le prétraitement.
+  `.claude/`, `.cursor/`, `.agents/`, `.qodo/`, `skills-lock.json` et
+  `*.agent.md` restent ignorés : ce sont des fichiers propres à un poste ou à
+  un outil, qu'aucun contrôle n'exige.
 
-  Ne pas retenir une troisième voie qui consisterait à rendre `AGENTS.md`
-  facultatif dans `check_docs.py` : le contrôle passerait au vert en laissant
-  deux liens morts dans la documentation, c'est-à-dire exactement le défaut que
-  ce contrôle existe pour attraper.
+  Preuve : `python scripts/quality.py repository` passe —
+  `Liens maintenus et skills: OK` — pour la première fois depuis le
+  15 novembre 2026, et `python scripts/quality.py python` passe aussi. En CI,
+  l'étape Python du job `repository` n'étant plus court-circuitée, le contrôle
+  de syntaxe redevient effectif.
+
+  Une troisième voie a été écartée : rendre `AGENTS.md` facultatif dans
+  `check_docs.py` aurait fait passer le contrôle au vert en laissant deux liens
+  morts dans `CONTRIBUTING.md` et `docs/README.md`, c'est-à-dire exactement le
+  défaut que ce contrôle existe pour attraper.
 
 - **DOC-02 (P1 avant diffusion, non résolue)** : `landing/index.html` annonce
   en titre et en meta-description que DoctAgri « identifie les maladies du
