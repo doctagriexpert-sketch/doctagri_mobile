@@ -67,8 +67,14 @@ OPEN_WEATHER_API_KEY=<optional>
   déployer en prod sans gateway réelle.
 - **Vidéos YouTube externes** : les capsules conseils pointent vers des URLs YouTube publiques.
   Nécessite connexion internet ; certaines vidéos peuvent être géo-bloquées.
-- **Modèle TFLite 6 classes** : le modèle déployé ne couvre que 6 classes (les 20 labels de
-  `labels.txt` ne sont pas tous actifs). Voir la memory projet pour détails.
+- **Modèle TFLite 14 classes, tomate et maïs uniquement** : le modèle déployé
+  (`assets/models/tomate_mais/`) ne connaît que la tomate et le maïs. Sur toute
+  autre plante — manioc en particulier — il répond quand même une de ses
+  14 classes, avec une confiance élevée. Ce n'est pas un réglage de seuil mais
+  un défaut de conception du modèle : voir ML-02 dans
+  [la dette technique](technical-debt.md). La mention de `labels.txt` et d'un
+  modèle à 6 classes dans les versions précédentes de ce fichier concernait
+  l'ancien modèle manioc, retiré du dépôt le 8 décembre 2026.
 - **Open-Meteo** : pas de rate-limit contract ; pour la prod envisager un cache côté serveur.
 - **Géoloc** : requiert permission utilisateur runtime ; fallback = coordonnées par défaut
   d'une région agricole témoin si refus.

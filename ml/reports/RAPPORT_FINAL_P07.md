@@ -3,6 +3,22 @@
 **Date** : 2 décembre 2026  
 **Objet** : Suite aux remarques de la séance de mentorat P07 (modèle ML, évaluation, application mobile et citations des fiches phytosanitaires)
 
+> **Document historique — compte rendu daté du 2 décembre 2026.** Note ajoutée
+> le 8 décembre 2026.
+>
+> Ce rapport décrit l'état du projet à sa date. Il mentionne volontairement des
+> fichiers qui n'existent plus : `assets/models/plantvillage/model_int8.tflite`
+> et `assets/models/registry.json` ont été retirés du dépôt le 8 décembre 2026
+> (`docs/technical-debt.md`, ML-03), et le pipeline de diagnostic a été ramené
+> à un chemin unique. Ces mentions sont conservées : les réécrire effacerait la
+> trace de ce qui a été fait et pourquoi.
+>
+> Un point de ce rapport a été démenti depuis. Les essais terrain du
+> 7 décembre sur feuilles de manioc ont donné « Helminthosporiose du maïs » à
+> 77 % de confiance avec le badge « Résultat fiable » : le nouveau modèle, à
+> monde fermé sur 14 classes, ne peut structurellement pas s'abstenir sur une
+> plante hors périmètre. Voir ML-02.
+
 ---
 
 ## 1. Synthèse des actions réalisées

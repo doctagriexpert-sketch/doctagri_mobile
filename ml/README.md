@@ -1,9 +1,21 @@
 # DoctAgri ML Pipeline
 
 ## Overview
-This directory contains the reproducible ML pipeline for model quantization and validation.
 
-## Pipeline Steps
+Ce dossier contient les outils ML du projet. Deux ensembles cohabitent, et il
+faut les distinguer avant de lancer quoi que ce soit.
+
+**Le modèle embarqué aujourd'hui**, `assets/models/tomate_mais/`, est entraîné
+et exporté par `ml/notebooks/doctagri_tomate_mais_notebook.ipynb` dans Google
+Colab : **14 classes, entrée float32 normalisée ImageNet**. Sa source de vérité
+est `assets/models/tomate_mais/config.json`. Il ne passe par aucune des étapes
+01 à 06.
+
+**Les étapes 01 à 06** sont la chaîne de quantification INT8 qui a produit
+l'ancien modèle manioc. Elle n'est plus rejouable depuis le dépôt (voir
+ci-dessous) et les cibles `make` correspondantes refusent de s'exécuter.
+
+## Étapes 01 à 06 — chaîne historique, non rejouable en l'état
 
 | Step | Script | Purpose |
 |------|--------|---------|
@@ -14,14 +26,34 @@ This directory contains the reproducible ML pipeline for model quantization and 
 | 5 | `05_benchmark_device.py` | Benchmark latency on reference devices |
 | 6 | `06_package_artifact.py` | Package with metadata + SHA256 + registry |
 
+Trois fichiers manquent et aucun n'est dans le dépôt :
+
+- `plant_disease_model.keras` (~395 Mo), le point de départ, exclu par
+  `.gitignore` et non hébergé ;
+- `assets/models/labels.txt`, l'espace de labels, retiré du dépôt le
+  8 décembre 2026 (`docs/technical-debt.md`, ML-03) ;
+- un jeu de test étiqueté pour l'étape 4.
+
+Les scripts eux-mêmes restent génériques — ils prennent tous leurs chemins en
+argument — donc utilisables sur un autre modèle. `06_package_artifact.py`
+refuse en revanche d'écrire dans `assets/models/` : il y recréerait
+`model.tflite` à la racine et un `registry.json`, la disposition que la table
+rase a retirée. La convention actuelle est un dossier par modèle,
+`assets/models/<id>/` avec `model.tflite`, `class_names.json`, `config.json` et
+`rapport.md`.
+
+Les cibles chiffrées citées dans ces scripts (< 3 Mo, > 92 %, < 50 ms) sont
+celles de l'ancien modèle. Les mesures du modèle actif sont dans
+`assets/models/tomate_mais/config.json` et `rapport.md`.
+
 ### Analysis tools (no labels required)
 
 | Script | Purpose |
 |--------|---------|
 | `07_field_domain_analysis.py` | Unsupervised lab→field domain-shift analysis: compares model output distributions (confidence/entropy/margin) on field vs lab images, quantifies the gap (KS distance), recommends abstention thresholds. No ground-truth labels needed. |
-| `08_vlm_label.py` | VLM-assisted labeling of unlabeled field photos (Claude vision). Proposes crop + disease + severity + photo quality, grounded in the app's taxonomy (registry + knowledge base); outputs a resumable CSV a non-expert verifies. `--validate_dir` first measures VLM reliability against a labeled set (PlantVillage) before trusting it. Needs `pip install anthropic` + `ANTHROPIC_API_KEY`. |
-| `09_ensemble_annotate.py` | Multi-model committee annotation (Ensemble Consensus) focused on Tomato & Maize. Combines `Tomate_Mais_TFLite` (`assets/models/tomate_mais/model.tflite`, 14 classes), 5 Hugging Face vision models (ViT Tomato, ResNet-50 Tomato, ResNet-18 PlantVillage, MobileNetV2 PlantVillage, ConvNeXt-Tiny PlantVillage), and optional Keras MobileNetV2 / VLM (`08_vlm_label.py`) — old `model_int8.tflite` and `Cassava_FP16` retired. Governed by 3 safety barriers: unified canonical taxonomy, calibrated temperature scaling, and domain-shift/OOD rejection. Produces an actionable CSV triaged into `AUTO_APPROVED`, `NEEDS_HUMAN_REVIEW`, and `REJECTED_UNUSABLE`. |
-| `10_evaluate_field_accuracy.py` | Évaluation rigoureuse du modèle mobile embarqué sur les photos de terrain réelles (Togo). Applique les 4 barrières d'abstention de l'application (confiance, entropie, marge, fond) et produit le rapport d'évaluation [FIELD_EVALUATION_P07.md](reports/FIELD_EVALUATION_P07.md). |
+| `08_vlm_label.py` | VLM-assisted labeling of unlabeled field photos (Claude vision). Proposes crop + disease + severity + photo quality, grounded in the app's taxonomy (cultures dérivées des `config.json` des modèles embarqués + base de connaissances ; `assets/models/registry.json` a été retiré) ; outputs a resumable CSV a non-expert verifies. `--validate_dir` first measures VLM reliability against a labeled set (PlantVillage) before trusting it. Needs `pip install anthropic` + `ANTHROPIC_API_KEY`. |
+| `09_ensemble_annotate.py` | Multi-model committee annotation (Ensemble Consensus) focused on Tomato & Maize. Combines `Tomate_Mais_TFLite` (`assets/models/tomate_mais/model.tflite`, 14 classes), 5 Hugging Face vision models (ViT Tomato, ResNet-50 Tomato, ResNet-18 PlantVillage, MobileNetV2 PlantVillage, ConvNeXt-Tiny PlantVillage), and optional VLM (`08_vlm_label.py`) — old `model_int8.tflite` and `Cassava_FP16` retired. Le votant Keras MobileNetV2 (`--use_keras`) exige deux fichiers absents du dépôt : les poids `.keras` et la liste **ordonnée** de ses 38 classes, à passer par `--keras_labels` ; cet ordre venait de `assets/models/plantvillage/class_names.json`, retiré, et n'est pas reconstructible ici. Governed by 3 safety barriers: unified canonical taxonomy, calibrated temperature scaling, and domain-shift/OOD rejection. Produces an actionable CSV triaged into `AUTO_APPROVED`, `NEEDS_HUMAN_REVIEW`, and `REJECTED_UNUSABLE`. |
+| `10_evaluate_field_accuracy.py` | Évaluation du modèle mobile embarqué sur les photos de terrain réelles (Togo). Applique les **3** barrières d'abstention de l'application (confiance, entropie, marge) ; la quatrième, « fond sans feuille », a été retirée avec la classe `Background_without_leaves`. Écrit un rapport daté par exécution et ne surcharge plus [FIELD_EVALUATION_P07.md](reports/FIELD_EVALUATION_P07.md), qui est le compte rendu du 24 novembre 2026. Exige `data/field_photos/` et `data/field_labels.csv`, absents du dépôt (`/data/` est ignoré par git). |
 | `11_verifier_modele_photos_connues.py` | Vérifie un modèle TFLite via `app_inference.py` sur des photos PlantVillage étiquetées (`--telecharger N` ou `--images_dir`) pour mesurer l'exactitude réelle, la confiance et le taux de diagnostics affichés par l'application. |
 
 ### Shared module — `app_inference.py`
@@ -32,50 +64,69 @@ preprocessing inline — that reopens the validation↔production drift bug.
 
 ## Usage
 
+Les commandes ci-dessous portent sur le modèle embarqué actuel et sur les
+outils d'analyse. Les étapes 01 à 06 ne figurent pas ici : elles ne sont pas
+rejouables en l'état, voir la section précédente.
+
 ```bash
 cd ml/pipeline
 
-# Export model
-python 01_export_savedmodel.py --model_path ../../plant_disease_model.keras --output_dir ../../savedmodel
+# Rejouer le verdict de l'application sur une image, sans telephone
+python diagnose.py /chemin/vers/feuille.jpg
 
-# Build calibration dataset (from real leaf images)
-python 02_build_representative_dataset.py --source_dir /path/to/leaf/images --output_file ../datasets/representative/calibration.npy
+# Verifier le modele sur des photos dont on connait la reponse
+python 11_verifier_modele_photos_connues.py --telecharger 4
 
-# Quantize
-python 03_quantize_int8.py --savedmodel_dir ../../savedmodel --representative_dataset_file ../datasets/representative/calibration.npy --output_dir ../models
+# Mesurer le decalage labo -> terrain (aucune etiquette requise)
+python 07_field_domain_analysis.py \
+    --model_path ../../assets/models/tomate_mais/model.tflite \
+    --labels_file ../../assets/models/tomate_mais/class_names.json \
+    --field_dir ../../data/field_photos
 
-# Validate
-python 04_validate_accuracy.py --model_path ../models/model_int8.tflite --test_images_dir /path/to/test --labels_file ../../assets/models/labels.txt
+# Annotation par comite des photos de terrain
+make annotate-ensemble
 
-# Benchmark
-python 05_benchmark_device.py --model_path ../models/model_int8.tflite
-
-# Package
-python 06_package_artifact.py --model_path ../models/model_int8.tflite --labels_file ../../assets/models/labels.txt --output_dir ../models --assets_models_dir ../../assets/models --version cassava-v1.0.0 --accuracy 0.94
+# Evaluation du modele embarque sur les photos de terrain
+make evaluate-field
 ```
+
+Les trois dernières exigent `data/`, ignoré par git : sans ces fichiers les
+scripts s'arrêtent avec un message qui nomme ce qui manque.
 
 ## Makefile Targets
 
 ```bash
-make help          # Show available targets
-make export        # Step 1: Export to SavedModel
-make quantize      # Step 3: Quantize to INT8
-make validate      # Step 4: Validate accuracy
-make benchmark     # Step 5: Benchmark latency
-make package       # Step 6: Package artifact
-make all           # Run full pipeline
+make help              # Cibles disponibles et etat de chacune
+make annotate-ensemble # Annotation par comite (09)
+make evaluate-field    # Evaluation terrain (10)
 ```
 
-## Model Metadata
+Les cibles `export`, `quantize`, `validate`, `benchmark`, `package` et `all`
+appartiennent à la chaîne INT8 historique : elles refusent de s'exécuter et
+affichent la liste des fichiers manquants.
 
-| Field | Value |
-|-------|-------|
-| Base Model | MobileNetV3-Large (TF 2.15 / Keras 2.15) |
-| Input Shape | [1, 224, 224, 3] |
-| Quantization | INT8 with per-channel |
-| Target Size | < 3 MB |
-| Target Accuracy | > 92% |
-| Target Latency | < 50ms |
+## Métadonnées du modèle embarqué
+
+Source de vérité : `assets/models/tomate_mais/config.json`. Ne pas recopier ces
+valeurs ailleurs — les lire dans le fichier.
+
+| Champ | Valeur |
+|-------|--------|
+| Modèle de départ | MobileNetV3Large (ImageNet) |
+| Forme d'entrée | [1, 224, 224, 3] |
+| Type d'entrée | **float32**, pixels RGB normalisés ImageNet |
+| Sortie | une probabilité par classe, softmax inclus |
+| Classes | 14 (4 maïs, 10 tomate) |
+| Taille du `.tflite` | 6,1 Mo |
+| Exactitude sur le test PlantVillage | 96,8 % (2 489 photos) |
+| Diagnostic sur d'autres cultures | **0,885** — le défaut ML-02, pas une performance |
+| Devine avec les bords seuls | 0,676 |
+| Résultats Togo | aucun (`resultats_togo: null`) |
+
+Les deux dernières lignes sont les plus importantes à lire : l'exactitude de
+96,8 % est mesurée sur des photos de laboratoire à fond uniforme, et le modèle
+retrouve déjà la classe dans 68 % des cas en ne regardant que les bords de
+l'image.
 
 ## Prétraitement — dépend du dtype d'ENTRÉE du modèle
 
@@ -100,7 +151,8 @@ std  = [58.395, 57.12, 57.375]
 
 :warning: Le modèle embarqué inclut un softmax final : sa sortie somme déjà
 à ~1. Lui appliquer `softmax` une seconde fois est un **double softmax** qui
-écrase la confiance (99 % devient ~7 % sur 39 classes). Côté application,
+écrase la confiance (99 % devient ~22 % sur les 14 classes du modèle actif,
+~7 % sur 39 classes). Côté application,
 `looksLikeProbabilities` détecte le cas et ne re-softmax pas ; côté Python,
 `app_inference.to_probabilities` gère les deux cas.
 
@@ -204,27 +256,28 @@ entier dans l'APK.
 ## Notebooks d'entraînement & Stockage des poids bruts
 
 ### 1. Notebooks (`ml/notebooks/`)
-- `ml/notebooks/plantvillage_training_colab.ipynb` : Notebook d'entraînement Google Colab (MobileNetV2, 38 classes PlantVillage). Permet de reproduire l'apprentissage du modèle de base.
+- `ml/notebooks/doctagri_tomate_mais_notebook.ipynb` : **notebook du modèle embarqué actuel**. Entraîne et exporte `assets/models/tomate_mais/` (14 classes, float32) et porte la classe de rejet `Autre___hors_perimetre` en préparation. Procédure détaillée plus haut, section « Entraîner la classe de rejet dans Google Colab ».
+- `ml/notebooks/plantvillage_training_colab.ipynb` : notebook historique (MobileNetV2, 38 classes PlantVillage). A servi de baseline d'apprentissage ; son modèle n'est pas embarqué.
 
 ### 2. Poids bruts Keras (`plant_disease_model.keras`)
-- **Poids** : ~395 Mo (Keras SavedModel / format `.keras`).
+- **Poids** : ~395 Mo (Keras SavedModel / format `.keras`), produits par le notebook historique.
 - **Politique de stockage GitHub** : GitHub refuse les fichiers supérieurs à 100 Mo (`GH001`). Le fichier `*.keras` est donc exclu par le `.gitignore`.
-- **Hébergement recommandé** : Stocké sur Hugging Face Hub, Google Drive ou GitHub Releases (liens de téléchargement directs), puis quantifié en TFLite INT8 (`assets/models/plantvillage/model_int8.tflite`, 4,9 Mo) pour l'application mobile.
+- **État réel** : ce fichier n'est hébergé nulle part aujourd'hui. Les chaînes qui en dépendent — étapes 01 à 06, votant Keras de `09_ensemble_annotate.py` — ne sont donc pas rejouables. S'il est retrouvé, l'héberger sur Hugging Face Hub, Google Drive ou GitHub Releases, et conserver avec lui la liste **ordonnée** de ses 38 classes : sans cet ordre les probabilités sont associées aux mauvaises classes.
 
-## Démarche de modélisation : Modèle de laboratoire (.keras) vs Modèle embarqué terrain (TFLite INT8)
+## Démarche de modélisation : deux modèles, un seul embarqué
 
-La conception du système de vision artificielle de DoctAgri s'est articulée en deux phases complémentaires :
+1. **Phase expérimentale (laboratoire)** :
+   - Architecture MobileNetV2, 38 classes PlantVillage, format `.keras`, 395 Mo, dans `ml/notebooks/plantvillage_training_colab.ipynb`.
+   - **Objectif** : maîtriser la chaîne d'apprentissage (augmentation, pondération des classes, convergence) et établir une baseline.
+   - Ce modèle n'a jamais été embarqué. L'ancienne version de ce paragraphe affirmait qu'il était quantifié en INT8 vers `assets/models/plantvillage/model_int8.tflite` : ce fichier a été retiré du dépôt le 8 décembre 2026 (`docs/technical-debt.md`, ML-03) et le modèle embarqué ne vient pas de là.
 
-1. **Phase expérimentale & reproductibilité (Laboratoire)** :
-   - Conception et entraînement d'une architecture MobileNetV2 (38 classes, format `.keras`, 395 Mo) documentée dans `ml/notebooks/plantvillage_training_colab.ipynb`.
-   - **Objectif** : Maîtriser la chaîne complète d'apprentissage (augmentation de données, pondération des classes, convergence) et établir une **baseline de référence scientifique**.
+2. **Modèle embarqué (terrain)** :
+   - Le déploiement au champ impose un diagnostic **100 % hors-ligne** sur des smartphones d'entrée de gamme, interface en français, éwé et kabyè.
+   - Le modèle retenu est `assets/models/tomate_mais/` : MobileNetV3Large réentraîné sur les 14 classes tomate et maïs de PlantVillage, **float32 normalisé ImageNet**, 6,1 Mo. Il n'est pas quantifié.
+   - **Ce qui est mesuré** : 96,8 % d'exactitude sur 2 489 photos de test PlantVillage. **Ce qui n'est pas mesuré** : le comportement au champ. `resultats_togo` vaut `null` dans `config.json`, et le même rapport donne `diagnostic_sur_autres_cultures = 0,885` et `devine_avec_les_bords_seuls = 0,676`.
+   - Les gains d'ingénierie annoncés précédemment (« 98,7 % de réduction », « moins de 100 ms sur CPU mobile ») comparaient le `.keras` de laboratoire à un modèle qui n'est plus dans le dépôt. Aucune mesure de latence sur appareil n'est consignée à ce jour.
 
-2. **Phase d'industrialisation & contraintes terrain au Togo (Edge AI)** :
-   - Le déploiement au champ auprès des producteurs togolais impose un diagnostic **100 % hors-ligne** sur des smartphones d'entrée de gamme (avec interface adaptée en Français, Éwé et Kabyè).
-   - Un modèle Float32 de 395 Mo étant incompatible avec ces contraintes (téléchargement impossible en zone rurale, saturation mémoire RAM, décharge rapide de la batterie), nous avons retenu une architecture EfficientNet quantifiée en **Full INT8** (`assets/models/plantvillage/model_int8.tflite`, 4,9 Mo).
-   - **Bénéfices d'ingénierie** : Réduction de l'empreinte mémoire de **98,7 %**, inférence fluide en moins de 100 ms sur CPU mobile et zéro consommation de données mobiles au champ.
-
-3. **Synergie opérationnelle (Comité d'annotation multi-modèles)** :
-   - Le modèle `.keras` n'est pas abandonné : il est réexploité côté pipeline / station de travail dans l'outil d'annotation par consensus (`ml/pipeline/09_ensemble_annotate.py`) aux côtés des modèles Hugging Face et du VLM pour valider et calibrer les annotations des photos de terrain.
+3. **Comité d'annotation multi-modèles** :
+   - `ml/pipeline/09_ensemble_annotate.py` fait voter le modèle embarqué, cinq modèles Hugging Face et, en option, un VLM, pour préparer l'annotation des photos de terrain. Le votant `.keras` y est prévu mais non rejouable (voir ci-dessus).
 
 

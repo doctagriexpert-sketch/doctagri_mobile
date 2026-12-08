@@ -18,6 +18,12 @@ pas de personne ou d'échéance fictive.
 | OBS-01 | P2 | Monitoring annoncé mais non démontré | Outil choisi, événements minimaux, accès et alertes vérifiés |
 | QA-01 | Résolue localement | Contrôles locaux complets réussis le 13 octobre 2026 | Voir le rapport de correction ; CI distante non exécutée |
 | QA-02 | P2 | Avertissement React Compiler pour TanStack Virtual et bundle dashboard de 517 ko | Compatibilité de la virtualisation vérifiée avant activation du compilateur ; découpage du bundle mesuré |
+| DOC-01 | P1 | `AGENTS.md` et `skills/` sont ignorés par git : absents de tout clone, donc `quality.py repository` échoue par construction et les instructions du skill ML ne peuvent pas être corrigées dans le dépôt | Décider si ces fichiers sont versionnés ou locaux, puis aligner `.gitignore`, `scripts/check_docs.py` et les liens de `CONTRIBUTING.md` / `docs/README.md` sur ce choix |
+| DOC-02 | P1 avant diffusion | `landing/index.html` annonce le diagnostic des maladies du manioc (CBB, CBSD, CGM, CMD), capacité que l'application n'a plus | Page alignée sur le périmètre réel (tomate et maïs), ou périmètre élargi puis mesuré avant de le promettre |
+| DOC-03 | P1 avant le prochain entraînement | La partie 11 du notebook actif dit de mettre à jour `assets/models/registry.json`, fichier retiré du dépôt, et justifie l'identifiant `'plantvillage'` par `culture_detector.dart`, module retiré | Partie 11 du notebook relue et alignée sur la disposition actuelle, dans un changement qui touche `ml/notebooks/` |
+| ML-04 | P2 | `ModelCatalog.plantVillage` garde l'identifiant `'plantvillage'` en chargeant `tomate_mais`, et trois commentaires de `lib/` décrivent encore deux modèles embarqués | Identifiant et commentaires alignés sur le modèle unique, dans un changement qui touche `lib/` |
+| KB-01 | P2 | 31 des 46 fiches de `diseases_knowledge.json` ne correspondent à aucune classe du modèle actif, et sont quand même envoyées à la traduction NLLB au démarrage | Périmètre de `getAllDiseases()` décidé : filtrer la préparation des traductions sur les classes du modèle, ou retirer les fiches orphelines en conservant le contenu sourcé |
+| DATA-04 | P2 | Les fichiers de `data/` relevés comme contenant des références périmées n'ont pas pu être examinés : dossier ignoré par git, absent du clone | Fichiers vérifiés sur le poste du porteur de projet, ou `data/` acté comme artefact de travail hors documentation |
 
 Pour ajouter une dette : fournir une preuve (fichier, test ou mesure), l'impact,
 un critère de résolution et le lien de tâche/PR s'il existe. Lorsqu'elle est
@@ -175,3 +181,111 @@ lisible et prévisible, mais le manioc reste diagnostiqué en maladie du maïs.
 Le rejet appartient au modèle (ML-02) : tant que la classe
 `Autre___hors_perimetre` n'est pas entraînée et embarquée, l'application
 répondra tomate ou maïs sur n'importe quelle plante.
+
+### Revue documentaire de la table rase (8 décembre 2026)
+
+Relevé de toutes les références du dépôt versionné au code et aux fichiers
+retirés, puis correction. Corrigés : `ml/README.md`, `README.md`,
+`docs/DOCUMENTATION_TECHNIQUE.md`, `docs/DEMO_SETUP.md`,
+`docs/architecture/system-overview.md`, et dans `ml/` les scripts
+`diagnose.py`, `07`, `08`, `09`, `10`, `11`, la chaîne `01`–`06`, le `Makefile`
+et `build_plantvillage_knowledge.py`. Conservés comme documents datés, avec une
+note d'en-tête : `ml/reports/FIELD_EVALUATION_P07.md`,
+`ml/reports/RAPPORT_FINAL_P07.md`, `docs/verification/2026-12-07-apk-1.0.3-build4.md`
+et les migrations `dashboard/supabase/`. Les constats non corrigés sont
+ci-dessous.
+
+- **DOC-01 (P1, non résolue)** : `.gitignore` ignore `AGENTS.md` et `skills/`
+  (lignes 111 et 115), retirés du suivi par le commit `f2e07b0` du
+  15 novembre 2026. Trois conséquences mesurées :
+  1. `python scripts/quality.py repository` **échoue dans tout clone neuf**, et
+     non à cause d'un changement récent : `scripts/check_docs.py` exige
+     `AGENTS.md` dans sa liste de fichiers et parcourt `skills/`. Sortie :
+     `AGENTS.md: fichier manquant`, `CONTRIBUTING.md: lien local absent:
+     AGENTS.md`, `docs/README.md: lien local absent: ../AGENTS.md`. C'est une
+     erreur préexistante, pas une régression ; elle n'a pas été contournée en
+     assouplissant le contrôle.
+  2. `skills/doctagri-ml/SKILL.md` ne peut pas être corrigé dans le dépôt alors
+     que son contenu dirige un agent. Sa dernière version suivie (`f2e07b0^`)
+     dit : « Les modèles uint8 embarqués reçoivent les pixels bruts », « Vérifier
+     l'ordre des labels et le périmètre métier dans `culture_detector.dart` »,
+     « Le modèle manioc embarqué », « sélection entre modèles ». Les quatre sont
+     faux depuis le 8 décembre 2026, et la première casse le prétraitement sans
+     erreur visible. `AGENTS.md` de la même version affirme de son côté que
+     « les modèles quantifiés embarqués sortent déjà des probabilités » : la
+     conclusion reste juste pour le modèle actif, la prémisse « quantifiés » ne
+     l'est plus.
+  3. Un agent qui travaille depuis un clone neuf ne voit aucune de ces règles.
+  Résolution : trancher entre versionner ces fichiers — et alors corriger les
+  quatre points ci-dessus — ou les garder locaux, et alors retirer `AGENTS.md`
+  de la liste de `check_docs.py` et les liens qui y mènent depuis
+  `CONTRIBUTING.md` et `docs/README.md`. Le choix engage le partage des règles
+  d'agent, il n'est pas pris ici.
+
+- **DOC-02 (P1 avant diffusion, non résolue)** : `landing/index.html` annonce
+  en titre et en meta-description que DoctAgri « identifie les maladies du
+  manioc (CBB, CBSD, CGM, CMD) ». L'application ne diagnostique que la tomate
+  et le maïs, et le modèle manioc a été retiré. C'est exactement la promesse
+  qui a produit l'essai terrain raté. Non corrigé ici : réécrire le
+  positionnement public est une décision du porteur de projet, pas une
+  correction de documentation technique. Résolution : page alignée sur le
+  périmètre réel, ou périmètre élargi puis mesuré avant d'être promis.
+
+- **DOC-03 (P1 avant le prochain entraînement, non résolue)** : la partie 11
+  du notebook actif, « Brancher le modèle dans l'application »
+  (`ml/notebooks/doctagri_tomate_mais_notebook.ipynb`, cellule 26), contient
+  deux instructions périmées. C'est le document que le porteur de projet suivra
+  en sortant de Colab, donc le plus urgent des constats restants.
+  1. Étape 5 : « Mettez à jour l'entrée `plantvillage` de
+     `assets/models/registry.json` ». Ce fichier a été retiré du dépôt le
+     8 décembre 2026 (ML-03). Il n'y a plus de registre : les métadonnées du
+     modèle vivent dans `assets/models/tomate_mais/config.json`, produit par le
+     notebook lui-même. L'étape est à supprimer, pas à adapter.
+  2. Étape 3 : « Gardez l'identifiant `'plantvillage'` :
+     `culture_detector.dart` s'en sert. » Ce module a été retiré. La
+     conclusion — garder l'identifiant — reste la bonne pour ne pas élargir le
+     changement, mais la raison donnée est fausse ; l'identifiant ne sert plus
+     qu'aux traces de débogage (voir ML-04).
+  Non corrigé ici : `ml/notebooks/` est exclu de ce changement, un travail
+  parallèle y est en cours. Les étapes 1, 2, 4 et 6 restent exactes.
+
+- **ML-04 (P2, non résolue)** : écarts de nommage et de commentaires dans
+  `lib/`, non corrigés parce que ce changement ne touche pas `lib/`.
+  `lib/core/ml/model_manager.dart:169` déclare `id: 'plantvillage'` pour un
+  profil qui charge `assets/models/tomate_mais/`. Cet identifiant ne sert
+  qu'aux traces de débogage : il n'est ni persisté dans Hive ni envoyé à
+  Supabase, donc le renommer ne touche aucune donnée. Trois commentaires
+  décrivent encore un dépôt à deux modèles :
+  `lib/core/ml/model_manager.dart:142` (« Les deux modèles embarqués (cassava,
+  plantvillage) exportent un softmax final »),
+  `lib/core/ml/model_manager.dart:59` et
+  `lib/features/diagnosis/data/repositories/diagnosis_repository_impl.dart:48`
+  (« cassava 6 vs plantvillage 39 »). Le code qu'ils commentent est correct ;
+  seuls les exemples chiffrés sont périmés — sur 14 classes, un double softmax
+  ramène 99 % à environ 22 %, pas à 7 %. Résolution : identifiant et
+  commentaires alignés, avec les tests qui les couvrent.
+
+- **KB-01 (P2, non résolue)** : `assets/data/diseases_knowledge.json` contient
+  46 fiches. 14 correspondent aux classes du modèle actif ; une,
+  `Autre___hors_perimetre`, prépare la classe de rejet de ML-02 et doit être
+  conservée ; les 31 autres sont orphelines — 6 manioc,
+  `Background_without_leaves`, et 24 autres cultures PlantVillage. Vérifié dans
+  le code : `getDiseaseByLabel` ne peut jamais les atteindre, puisque le modèle
+  ne produit aucun de ces labels, donc elles ne sont pas affichées et ne
+  peuvent pas provoquer de faux conseil. En revanche `lib/main.dart:112` passe
+  `getAllDiseases()` à `translationService.prefetchAll` : les 31 fiches
+  orphelines partent donc en traduction NLLB vers Supabase à chaque démarrage à
+  froid, pour un contenu jamais lisible. Non corrigé : filtrer cet appel touche
+  `lib/`, et supprimer les fiches perdrait du contenu agronomique sourcé en
+  ligne le 7 décembre 2026, réutilisable si le périmètre du modèle s'élargit.
+  Résolution : préparation des traductions restreinte aux classes du modèle
+  chargé, mesurée en nombre d'appels au démarrage.
+
+- **DATA-04 (P2, non vérifiée)** : `data/field_report.json`, relevé comme
+  contenant des références aux modules retirés, n'a pas pu être examiné :
+  `/data/` est ignoré par git (ligne 21 du `.gitignore`) et absent du clone.
+  Même situation pour `data/field_labels.csv` (voir DATA-03) et
+  `data/field_photos/`. Toute correction dans `data/` ne serait de toute façon
+  pas versionnée. Résolution : vérifier ces fichiers sur le poste du porteur de
+  projet, ou décider que `data/` est un artefact de travail dont le contenu
+  n'engage pas la documentation.
