@@ -130,6 +130,77 @@ la seule façon de comparer honnêtement les résultats aux 96,8 % de la baselin
 avec un découpage retiré au hasard, des photos de la même feuille passent d'un
 côté à l'autre et le score monte sans que le modèle soit meilleur.
 
+## Entraîner la classe de rejet dans Google Colab
+
+Le modèle embarqué ne connaît que la tomate et le maïs. Sur toute autre
+plante son softmax répartit quand même 100 % entre ses classes, donc il
+annonce une maladie qu'il n'a aucun moyen d'avoir vue. La correction est une
+classe `Autre___hors_perimetre` entraînée dans le modèle. Voir
+`docs/technical-debt.md`, ML-02.
+
+### 1. Produire l'archive des photos de terrain
+
+```
+py -3.12 ml/pipeline/12_build_autre_corpus.py --zip
+```
+
+Écrit `ml/datasets/autre_terrain.zip` (environ 7 Mo, 80 photos). Les images
+sont rangées en sous-dossiers par groupe de culture : c'est ce rangement qui
+permet de retrouver le manioc après l'entraînement. Le dossier
+`ml/datasets/` est ignoré par git — l'archive ne part pas dans le dépôt.
+
+### 2. Téléverser dans Colab
+
+| Fichier | Chemin attendu dans Colab | Obligatoire |
+|---|---|---|
+| `ml/datasets/autre_terrain.zip` | `/content/autre_terrain.zip` | oui |
+| vos photos du Togo étiquetées | `/content/photos_togo.zip` | non (partie 9) |
+
+Sans l'archive de terrain, le notebook continue mais prévient : la classe de
+rejet n'aurait que des photos de laboratoire sur fond uniforme, et le modèle
+apprendrait à refuser le fond plutôt que la plante.
+
+### 3. Exécuter
+
+Exécution > Modifier le type d'exécution > GPU, puis les cellules dans
+l'ordre. La cellule 2 porte tous les réglages ; les deux qui concernent la
+classe de rejet sont `MAX_AUTRE_PAR_CLASSE` (photos gardées par culture
+PlantVillage hors périmètre) et `PART_TERRAIN_CIBLE` (poids des photos de
+terrain dans la classe, 25 % par défaut).
+
+### 4. Lire le rapport avant d'embarquer quoi que ce soit
+
+Le notebook produit `rapport.md` et `config.json`. Trois chiffres décident :
+
+- **`diagnostic_sur_autres_cultures`** — part des cultures jamais vues sur
+  lesquelles le modèle annonce quand même une maladie de tomate ou de maïs.
+  Le modèle actuel est à **0,885**. C'est la mesure qui dit si le défaut est
+  corrigé ; en dessous de 0,10 le rejet tient sur ce test.
+- **`rejet_manioc_togo`** — photos de manioc refusées sur celles tombées au
+  test. Effectif minuscule, intervalle de confiance très large : une
+  indication, pas une mesure. Un mauvais résultat ici est un signal d'alerte
+  sérieux ; un bon résultat ne prouve rien.
+- **`exactitude`** et le tableau par classe — vérifier qu'ajouter la classe
+  de rejet n'a pas dégradé le diagnostic sur la tomate et le maïs. La
+  référence est 96,8 %.
+
+Ne pas lire `exactitude` seule : elle inclut désormais une classe facile à
+reconnaître, ce qui la tire vers le haut sans rien dire du rejet.
+
+Aucun de ces chiffres ne démontre le fonctionnement au champ. Ils sont
+mesurés sur des photos de laboratoire à fond uniforme, et le même rapport
+indique qu'en ne regardant que les bords de l'image on devine déjà la classe
+dans 68 % des cas. Le seul verdict est un essai sur le téléphone, sur du
+manioc, après réinstallation de l'APK.
+
+### 5. Embarquer
+
+Remplacer le contenu de `assets/models/tomate_mais/` par les fichiers de
+l'export, reporter `kConfidenceThreshold` si le notebook en propose un autre,
+et déposer `repartition.json` dans `ml/models/tomate_mais/` et non dans
+`assets/` — `pubspec.yaml` embarque le dossier `assets/models/tomate_mais/`
+entier dans l'APK.
+
 ## Notebooks d'entraînement & Stockage des poids bruts
 
 ### 1. Notebooks (`ml/notebooks/`)

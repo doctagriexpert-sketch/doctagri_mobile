@@ -17,22 +17,32 @@ pour dire « ce n'est ni une tomate ni un maïs ».
 Ce que ce script fait
 ---------------------
 Il rassemble la partie TERRAIN du corpus « autre » : les photos prises au
-Togo dont `field_labels.csv` indique qu'elles ne relèvent pas du catalogue
-de l'application. Ce sont elles qui apportent le domaine réel (sol,
-litière, lumière du champ) que PlantVillage ne contient pas.
+Togo dont la culture observée ne relève pas du périmètre de l'application.
+Ce sont elles qui apportent le domaine réel (sol, litière, lumière du
+champ) que PlantVillage ne contient pas.
 
-La partie LABORATOIRE du corpus — les 25 classes PlantVillage qui ne sont
-ni tomate ni maïs, plus `Background_without_leaves` — n'est pas assemblée
-ici : elle est construite dans le notebook d'entraînement, là où le jeu
-PlantVillage complet est disponible. Voir
-`ml/notebooks/doctagri_tomate_mais_notebook.ipynb`.
+Les images sont rangées en SOUS-DOSSIERS PAR GROUPE DE CULTURE :
+
+    Autre___hors_perimetre/manioc/IMG_xxx.jpg
+    Autre___hors_perimetre/laitue/IMG_yyy.jpg
+
+Ce rangement n'est pas cosmétique. Le critère de résolution de la dette
+ML-02 est « le taux de rejet mesuré sur les photos de manioc du Togo ».
+Avec un export à plat, rien dans le nom de fichier ne dit quelle culture a
+été photographiée, et ce taux n'est pas calculable après l'entraînement.
+Le notebook retrouve le manioc par le nom du sous-dossier.
+
+La partie LABORATOIRE du corpus — les classes PlantVillage qui ne sont ni
+tomate ni maïs — n'est pas assemblée ici : elle est construite dans le
+notebook d'entraînement, là où le jeu PlantVillage complet est disponible.
+Voir `ml/notebooks/doctagri_tomate_mais_notebook.ipynb`.
 
 Usage
 -----
     py -3.12 ml/pipeline/12_build_autre_corpus.py
     py -3.12 ml/pipeline/12_build_autre_corpus.py --zip
 
-Sans `--zip` le script écrit seulement le manifeste et n'affiche le
+Sans `--zip` le script écrit seulement le manifeste et affiche le
 décompte : rien n'est copié. `--zip` produit l'archive à téléverser dans
 le notebook.
 """
@@ -42,6 +52,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import re
 import shutil
 import sys
 import zipfile
@@ -54,6 +65,8 @@ PHOTOS_DIR = ROOT / "data" / "field_photos"
 OUT_DIR = ROOT / "ml" / "datasets" / "autre_terrain"
 MANIFEST = OUT_DIR / "manifest.json"
 ARCHIVE = ROOT / "ml" / "datasets" / "autre_terrain.zip"
+
+CLASSE = "Autre___hors_perimetre"
 
 # La colonne `in_app_catalog` de field_labels.csv N'EST PAS utilisée pour
 # décider du périmètre, et c'est délibéré : elle date de l'époque où
@@ -78,6 +91,50 @@ AMBIGUOUS_CROPS = {
     "Piment/Tomate (plantule",
     "Mais (jeune) / graminee (a confirmer)",
 }
+
+# Groupe de mesure du manioc, tel que le notebook le cherche.
+GROUPE_MANIOC = "manioc"
+GROUPE_MANIOC_INCERTAIN = "manioc-incertain"
+
+
+def slug(texte: str) -> str:
+    """Nom de dossier sûr : minuscules, un tiret pour tout le reste.
+
+    Les cultures de `field_labels.csv` ont été saisies à la main et
+    contiennent des barres obliques, des parenthèses non fermées et des
+    espaces (`"Oignon / ciboule"`, `"Ornemental/aromatique (Plectranthus"`).
+    Utilisées telles quelles comme noms de dossier, elles créeraient une
+    arborescence involontaire ou casseraient l'archive.
+    """
+    return re.sub(r"[^a-z0-9]+", "-", texte.strip().lower()).strip("-") or "inconnu"
+
+
+def groupe_culture(crop: str) -> str:
+    """Groupe de mesure dérivé de la culture observée.
+
+    `field_labels.csv` écrit le manioc de cinq façons : `Manioc`,
+    `Manioc (jeune plant)`, `Manioc (jeune)`, `Manioc (jeune) / Cleome
+    (a confirmer)` et `Mixte (laitue + manioc)`. Un slug par libellé
+    produirait cinq dossiers de une à douze photos, et « le taux de rejet
+    sur le manioc » n'aurait plus de référent.
+
+    Les deux derniers libellés ne sont pas du manioc pur : l'un hésite avec
+    une autre plante, l'autre montre deux cultures dans le cadre. Ils vont
+    dans un groupe séparé. Les compter avec le manioc pur fausserait la
+    mesure dans un sens qu'on ne saurait pas estimer — et sur un effectif
+    aussi petit, deux photos déplacent le résultat de plus de dix points.
+    """
+    c = crop.strip().lower()
+    if c.startswith("manioc") and "confirmer" not in c:
+        return GROUPE_MANIOC
+    if "manioc" in c:
+        return GROUPE_MANIOC_INCERTAIN
+    if c.startswith("aucune"):
+        # « Aucune (hors-sujet: animal) », « ... mollusque/ravageur », « ... debris ».
+        # Aucune plante dans le cadre : c'est un cas de rejet légitime, et
+        # il mérite son propre groupe pour ne pas être lu comme une culture.
+        return "sans-plante"
+    return slug(crop)
 
 
 def classify(crop: str) -> str:
@@ -125,38 +182,58 @@ def export_images(
     resolved: list[tuple[Path, dict[str, str]]],
     images_dir: Path,
     max_size: int,
-) -> int:
-    """Copie les images, en les redimensionnant si `max_size` > 0.
+) -> list[dict[str, str]]:
+    """Range les images par groupe de culture, en les redimensionnant.
 
     Les photos de terrain sortent des téléphones en pleine résolution : la
     centaine pèse plus de 200 Mo, ce qui rend le téléversement vers le
     notebook d'entraînement pénible pour rien. Le modèle est entraîné en
     224x224 : réduire le côté le plus long à 640 px conserve une marge
     confortable pour le recadrage et l'augmentation, tout en divisant le
-    volume par plus de dix.
+    volume par plus de dix. `max_size = 0` conserve l'original.
 
     L'orientation EXIF est appliquée ici, exactement comme le fait
     l'application avant l'inférence : sans cela le corpus contiendrait des
     images couchées que l'app ne verra jamais.
+
+    Retourne les entrées du manifeste, une par image réellement écrite.
     """
-    if max_size <= 0:
-        for path, _ in resolved:
-            shutil.copy2(path, images_dir / path.name)
-        return len(resolved)
+    entries: list[dict[str, str]] = []
+    image_module = None
+    ops_module = None
+    if max_size > 0:
+        from PIL import Image, ImageOps
 
-    from PIL import Image, ImageOps
+        image_module, ops_module = Image, ImageOps
 
-    count = 0
-    for path, _ in resolved:
-        with Image.open(path) as image:
-            image = ImageOps.exif_transpose(image)
-            image = image.convert("RGB")
-            image.thumbnail((max_size, max_size), Image.Resampling.LANCZOS)
-            image.save(
-                images_dir / f"{path.stem}.jpg", "JPEG", quality=90, optimize=True
-            )
-        count += 1
-    return count
+    for path, row in resolved:
+        crop = (row.get("crop") or "?").strip()
+        groupe = groupe_culture(crop)
+        dossier = images_dir / groupe
+        dossier.mkdir(parents=True, exist_ok=True)
+
+        if max_size <= 0:
+            cible = dossier / path.name
+            shutil.copy2(path, cible)
+        else:
+            cible = dossier / f"{path.stem}.jpg"
+            with image_module.open(path) as image:
+                image = ops_module.exif_transpose(image)
+                image = image.convert("RGB")
+                image.thumbnail(
+                    (max_size, max_size), image_module.Resampling.LANCZOS
+                )
+                image.save(cible, "JPEG", quality=90, optimize=True)
+
+        entries.append(
+            {
+                "fichier": f"{CLASSE}/{groupe}/{cible.name}",
+                "source": path.name,
+                "culture": crop,
+                "groupe": groupe,
+            }
+        )
+    return entries
 
 
 def main() -> int:
@@ -181,6 +258,7 @@ def main() -> int:
     kept, skipped = select(rows)
 
     by_crop = Counter((r.get("crop") or "?").strip() for r in kept)
+    by_group = Counter(groupe_culture(r.get("crop") or "?") for r in kept)
     missing: list[str] = []
     resolved: list[tuple[Path, dict[str, str]]] = []
     for row in kept:
@@ -191,14 +269,25 @@ def main() -> int:
         else:
             resolved.append((path, row))
 
-    print(f"Photos étiquetées        : {len(rows)}")
+    print(f"Photos étiquetées         : {len(rows)}")
     print(f"Retenues classe « autre » : {len(kept)}")
-    print(f"Écartées                 : {sum(skipped.values())} {dict(skipped)}")
-    print(f"Fichiers introuvables    : {len(missing)}")
+    print(f"Écartées                  : {sum(skipped.values())} {dict(skipped)}")
+    print(f"Fichiers introuvables     : {len(missing)}")
     print()
-    print("Répartition par culture :")
+    print("Groupes de culture (noms des sous-dossiers) :")
+    for groupe, count in by_group.most_common():
+        print(f"  {groupe:<24} {count:>3}")
+    print()
+    print("Libellés d'origine :")
     for crop, count in by_crop.most_common():
-        print(f"  {crop:46s} {count}")
+        print(f"  {crop:<46} {count:>3}  -> {groupe_culture(crop)}")
+
+    if by_group.get(GROUPE_MANIOC, 0) == 0:
+        print()
+        print(
+            "ATTENTION — aucune photo dans le groupe « manioc ». Le critère de "
+            "résolution de ML-02 ne sera pas mesurable."
+        )
 
     if missing:
         print()
@@ -207,13 +296,50 @@ def main() -> int:
             print(f"  {name}")
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
+
+    if not args.zip:
+        manifest = {
+            "classe": CLASSE,
+            "source": "data/field_photos + data/field_labels.csv",
+            "critere": (
+                "culture observee hors tomate/mais ; colonne in_app_catalog "
+                "ignoree car perimee (elle marque encore le manioc comme supporte)"
+            ),
+            "rangement": "un sous-dossier par groupe de culture",
+            "groupe_manioc": GROUPE_MANIOC,
+            "total": len(resolved),
+            "par_groupe": dict(by_group),
+            "par_culture": dict(by_crop),
+            "images": [],
+            "manquantes": missing,
+        }
+        MANIFEST.write_text(
+            json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
+        print()
+        print(f"Manifeste écrit : {MANIFEST.relative_to(ROOT)}")
+        print("Aucune image copiée (ajouter --zip pour produire l'archive).")
+        return 0
+
+    images_dir = OUT_DIR / CLASSE
+    if images_dir.exists():
+        shutil.rmtree(images_dir)
+    images_dir.mkdir(parents=True)
+    entries = export_images(resolved, images_dir, args.max_size)
+
     manifest = {
-        "classe": "Autre___hors_perimetre",
+        "classe": CLASSE,
         "source": "data/field_photos + data/field_labels.csv",
-        "critere": "culture observee hors tomate/mais ; colonne in_app_catalog ignoree car perimee (elle marque encore le manioc comme supporte)",
-        "total": len(resolved),
+        "critere": (
+            "culture observee hors tomate/mais ; colonne in_app_catalog "
+            "ignoree car perimee (elle marque encore le manioc comme supporte)"
+        ),
+        "rangement": "un sous-dossier par groupe de culture",
+        "groupe_manioc": GROUPE_MANIOC,
+        "total": len(entries),
+        "par_groupe": dict(Counter(e["groupe"] for e in entries)),
         "par_culture": dict(by_crop),
-        "images": [row.get("image", "") for _, row in resolved],
+        "images": entries,
         "manquantes": missing,
     }
     MANIFEST.write_text(
@@ -222,24 +348,15 @@ def main() -> int:
     print()
     print(f"Manifeste écrit : {MANIFEST.relative_to(ROOT)}")
 
-    if not args.zip:
-        print("Aucune image copiée (ajouter --zip pour produire l'archive).")
-        return 0
-
-    images_dir = OUT_DIR / "Autre___hors_perimetre"
-    if images_dir.exists():
-        shutil.rmtree(images_dir)
-    images_dir.mkdir(parents=True)
-    written = export_images(resolved, images_dir, args.max_size)
-
     with zipfile.ZipFile(ARCHIVE, "w", zipfile.ZIP_DEFLATED) as archive:
-        for path in sorted(images_dir.iterdir()):
-            archive.write(path, f"Autre___hors_perimetre/{path.name}")
+        for path in sorted(images_dir.rglob("*")):
+            if path.is_file():
+                archive.write(path, f"{CLASSE}/{path.relative_to(images_dir)}")
         archive.write(MANIFEST, "manifest.json")
 
     size_mo = ARCHIVE.stat().st_size / (1024 * 1024)
     print(f"Archive écrite  : {ARCHIVE.relative_to(ROOT)} ({size_mo:.1f} Mo)")
-    print(f"Images copiées  : {written}")
+    print(f"Images copiées  : {len(entries)}")
     return 0
 
 

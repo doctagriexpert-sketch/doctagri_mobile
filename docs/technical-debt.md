@@ -75,13 +75,50 @@ triazole/strobilurine. Aucun essai sur manioc n'a donné de résultat correct.
   explique l'écart avec le comportement au champ. Ces deux chiffres n'étaient
   remontés ni dans la documentation du projet ni dans l'application.
   Résolution engagée : classe `Autre___hors_perimetre` entraînée dans le
-  modèle lui-même. Corpus terrain assemblé
-  (`ml/pipeline/12_build_autre_corpus.py`, 80 photos dont 17 de manioc) et
-  notebook modifié. **L'entraînement n'a pas été exécuté** : il exige le jeu
-  PlantVillage complet, absent en local. Critère de résolution : taux de
-  rejet mesuré sur les photos de manioc du Togo et sur des cultures
-  PlantVillage jamais vues à l'entraînement, APK réinstallé et essai terrain
-  refait sur manioc.
+  modèle lui-même. Le corpus terrain est assemblé par
+  `ml/pipeline/12_build_autre_corpus.py` : 80 photos du Togo hors périmètre,
+  rangées en sous-dossiers par groupe de culture, dont **15 de manioc** dans
+  le groupe `manioc`. Deux photos où le manioc n'est qu'un élément (mélange
+  avec de la laitue, hésitation avec un *Cleome*) sont isolées dans
+  `manioc-incertain` et ne comptent pas dans la mesure : sur un effectif
+  aussi petit, deux photos déplacent le résultat de plus de dix points.
+  Le notebook est adapté et vérifié statiquement et par exécution de ses
+  blocs nouveaux sur données fabriquées, mais **l'entraînement n'a pas été
+  exécuté** : il exige le jeu PlantVillage complet, absent en local, et sera
+  lancé dans Google Colab par le porteur du projet.
+
+  Critère de résolution, en trois mesures distinctes qu'il ne faut pas
+  confondre :
+
+  1. `diagnostic_sur_autres_cultures` — part des photos de cultures
+     PlantVillage **jamais vues à l'entraînement** (`Strawberry`,
+     `Raspberry`, `Soybean`, `Blueberry`) sur lesquelles le modèle annonce
+     quand même une maladie de la tomate ou du maïs. Même définition
+     qu'avant, donc directement comparable au `0,885` du modèle actuel.
+     C'est la seule des trois qui repose sur un effectif suffisant.
+  2. `rejet_manioc_togo` — nombre de photos de manioc refusées sur les
+     photos de manioc tombées dans le jeu de test. Avec 15 photos au total
+     et donc deux ou trois au test, c'est une **indication, pas une
+     mesure** : l'intervalle de confiance à 95 % couvre plusieurs dizaines
+     de points. À lire comme un signal d'alerte, jamais comme une preuve.
+  3. Essai terrain refait sur manioc, APK réinstallé sur le téléphone.
+     C'est le seul verdict qui engage quoi que ce soit. Aucun résultat de
+     notebook ne le remplace.
+
+  Un refus prend deux formes, toutes deux correctes et comptées comme
+  telles : le modèle nomme la classe de rejet, ou il s'abstient selon les
+  règles de l'application. La première version de la métrique comptait un
+  refus explicite comme un échec et aurait noirci le résultat ; c'est
+  corrigé.
+
+  Réserve connue sur la méthode : les photos de terrain de la classe de
+  rejet sont environ 80 contre 2 400 photos de laboratoire. Elles sont
+  suréchantillonnées à l'entraînement pour peser 25 % de la classe, faute de
+  quoi le modèle apprendrait « hors périmètre = fond uniforme » et refuserait
+  sur le fond au lieu de refuser sur la plante. Répéter quelques dizaines de
+  photos n'équivaut pas à en avoir davantage : la généralisation au champ
+  reste à démontrer sur appareil, et élargir le corpus terrain est la vraie
+  réponse.
 - **ML-03 (P2, résolue le 8 décembre 2026)** : `assets/models/registry.json`
   déclarait un modèle `cassava` actif alors que `ModelCatalog.all` ne
   chargeait que `plantVillage`, et la classe `ModelRegistry` qui lisait ce
