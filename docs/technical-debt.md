@@ -262,7 +262,7 @@ ci-dessous.
   `lib/features/diagnosis/data/repositories/diagnosis_repository_impl.dart:48`
   (« cassava 6 vs plantvillage 39 »). Le code qu'ils commentent est correct ;
   seuls les exemples chiffrés sont périmés — sur 14 classes, un double softmax
-  ramène 99 % à environ 22 %, pas à 7 %. Résolution : identifiant et
+  ramène 99 % à environ 17 %, pas à 7 %. Résolution : identifiant et
   commentaires alignés, avec les tests qui les couvrent.
 
 - **KB-01 (P2, non résolue)** : `assets/data/diseases_knowledge.json` contient

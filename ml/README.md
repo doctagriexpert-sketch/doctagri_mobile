@@ -151,7 +151,7 @@ std  = [58.395, 57.12, 57.375]
 
 :warning: Le modèle embarqué inclut un softmax final : sa sortie somme déjà
 à ~1. Lui appliquer `softmax` une seconde fois est un **double softmax** qui
-écrase la confiance (99 % devient ~22 % sur les 14 classes du modèle actif,
+écrase la confiance (99 % devient ~17 % sur les 14 classes du modèle actif,
 ~7 % sur 39 classes). Côté application,
 `looksLikeProbabilities` détecte le cas et ne re-softmax pas ; côté Python,
 `app_inference.to_probabilities` gère les deux cas.

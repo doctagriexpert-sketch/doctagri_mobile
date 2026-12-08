@@ -370,7 +370,7 @@ il demande une confirmation humaine.
 
 **Sortie du modèle** : le `.tflite` embarqué inclut sa couche softmax, donc sa
 sortie est déjà une distribution de probabilités. Lui appliquer un second
-softmax écraserait la confiance (99 % tomberait à ~22 % sur 14 classes).
+softmax écraserait la confiance (99 % tomberait à ~17 % sur 14 classes).
 `looksLikeProbabilities` détecte le cas et applique
 `temperatureScaleProbabilities` au lieu de `calibratedSoftmax`. Cette détection
 est le filet qui empêche le bug de revenir si un modèle est ajouté sans
