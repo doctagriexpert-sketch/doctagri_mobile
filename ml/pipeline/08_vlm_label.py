@@ -37,6 +37,7 @@ import csv
 import json
 import glob
 import base64
+import sys
 import argparse
 
 DEFAULT_MODEL = "claude-opus-4-8"  # vision ; --model pour basculer (ex. haiku) si gros volume
@@ -71,19 +72,53 @@ OUTPUT_SCHEMA = {
 }
 
 
+# Nom français des préfixes de culture des labels PlantVillage. Sert à
+# présenter au VLM le périmètre réel de l'application.
+CULTURE_FR = {
+    "Corn": "Maïs",
+    "Tomato": "Tomate",
+}
+
+
 def load_app_taxonomy(pipeline_dir: str) -> tuple:
     """Construit l'ancrage : cultures couvertes par l'app + maladies connues.
 
-    Lit registry.json (cultures par modèle) et diseases_knowledge.json
-    (paires culture/maladie). Chemins relatifs à la racine du projet.
+    Les cultures sont dérivées des `config.json` des modèles réellement
+    embarqués dans `assets/models/<id>/` : le préfixe avant `___` de chaque
+    label, traduit par [CULTURE_FR]. `assets/models/registry.json`, que les
+    versions précédentes lisaient ici, a été retiré du dépôt le 8 décembre 2026
+    (docs/technical-debt.md, ML-03) ; sans ce changement la liste des cultures
+    revenait vide et le VLM marquait TOUTES les photos `in_app_catalog=false`,
+    silencieusement.
+
+    Les maladies viennent de diseases_knowledge.json (paires culture/maladie).
+    Chemins relatifs à la racine du projet.
     """
     root = os.path.abspath(os.path.join(pipeline_dir, "..", ".."))
     crops, diseases = set(), []
-    reg_path = os.path.join(root, "assets", "models", "registry.json")
-    if os.path.exists(reg_path):
-        with open(reg_path, encoding="utf-8") as f:
-            for m in json.load(f):
-                crops.update(m.get("cultures", []))
+    models_dir = os.path.join(root, "assets", "models")
+    if os.path.isdir(models_dir):
+        for entry in sorted(os.listdir(models_dir)):
+            cfg_path = os.path.join(models_dir, entry, "config.json")
+            if not os.path.exists(cfg_path):
+                continue
+            with open(cfg_path, encoding="utf-8") as f:
+                cfg = json.load(f)
+            for cls in cfg.get("classes", []):
+                label = str(cls.get("label", ""))
+                if "___" not in label:
+                    continue
+                prefix = label.split("___")[0].strip()
+                if not prefix or prefix == "Autre":
+                    continue
+                crops.add(CULTURE_FR.get(prefix, prefix))
+    if not crops:
+        print(
+            "[!] Aucune culture trouvée dans assets/models/*/config.json : "
+            "le VLM marquerait toutes les photos hors catalogue. Vérifier le "
+            "modèle embarqué avant de se servir de la sortie.",
+            file=sys.stderr,
+        )
     kb_path = os.path.join(root, "assets", "data", "diseases_knowledge.json")
     if os.path.exists(kb_path):
         with open(kb_path, encoding="utf-8") as f:

@@ -3,6 +3,32 @@
 05_benchmark_device.py
 Benchmark model latency on reference devices.
 Target: < 50ms per inference
+
+--------------------------------------------------------------------------
+CHAÎNE HISTORIQUE — NON REJOUABLE EN L'ÉTAT (constaté le 8 décembre 2026)
+
+Les étapes 01 à 06 sont la chaîne de quantification INT8 qui a produit
+l'ancien modèle manioc. Elle ne peut plus être rejouée depuis le dépôt :
+
+  - `plant_disease_model.keras` (~395 Mo), son point de départ, est exclu
+    par .gitignore et n'est pas hébergé ;
+  - `assets/models/labels.txt`, son espace de labels, a été retiré du
+    dépôt le 8 décembre 2026 (docs/technical-debt.md, ML-03) ;
+  - son produit, `assets/models/model.tflite`, a été retiré aussi.
+
+Le seul modèle embarqué aujourd'hui, `assets/models/tomate_mais/`, ne
+vient PAS de cette chaîne : il est entraîné et exporté par
+`ml/notebooks/doctagri_tomate_mais_notebook.ipynb` dans Google Colab, en
+**float32 normalisé ImageNet**, et non en INT8. Les cibles chiffrées
+citées dans ces scripts (< 3 Mo, > 92 %, < 50 ms) sont celles de l'ancien
+modèle, pas des mesures du modèle actif — celles-ci sont dans
+`assets/models/tomate_mais/config.json` et `rapport.md`.
+
+Pour rejouer cette chaîne il faudrait : les poids `.keras` d'origine, un
+fichier de labels dans leur ordre d'entraînement, et un jeu de test
+étiqueté. Les scripts eux-mêmes restent génériques — ils prennent tous
+leurs chemins en argument — donc utilisables sur un autre modèle.
+--------------------------------------------------------------------------
 """
 
 import os

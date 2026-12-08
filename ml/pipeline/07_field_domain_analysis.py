@@ -21,11 +21,24 @@ Produit :
 
 Usage :
   python 07_field_domain_analysis.py \
-      --model_path assets/models/plantvillage/model_int8.tflite \
-      --labels_file assets/models/plantvillage/class_names.json \
+      --model_path assets/models/tomate_mais/model.tflite \
+      --labels_file assets/models/tomate_mais/class_names.json \
       --field_dir data/field_photos \
       [--lab_dir data/plantvillage_sample] \
       [--target_abstention 0.3] [--report report.json]
+
+Le script est générique : il lit la forme et le dtype d'entrée dans le modèle
+passé en argument, et n'a pas de modèle par défaut. L'exemple ci-dessus nomme
+le seul modèle embarqué depuis le 8 décembre 2026 ; les chemins
+`assets/models/plantvillage/model_int8.tflite` et `assets/models/model.tflite`
+des versions précédentes de ce fichier ont été retirés du dépôt (voir
+docs/technical-debt.md, ML-03).
+
+Limite de lecture à garder en tête : un faible taux d'abstention mesuré ici ne
+dit pas que le modèle reconnaît les plantes photographiées. Le modèle actif ne
+connaît que la tomate et le maïs, et répartit quand même 100 % entre ses 14
+classes sur toute autre plante (ML-02). Les seuils calibrés par ce script
+mesurent l'incertitude À L'INTÉRIEUR du périmètre du modèle.
 """
 
 import json

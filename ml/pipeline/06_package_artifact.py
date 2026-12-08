@@ -3,6 +3,32 @@
 06_package_artifact.py
 Package final artifact with metadata and signature.
 Copies model to assets/models/ and creates registry entry.
+
+--------------------------------------------------------------------------
+CHAÎNE HISTORIQUE — NON REJOUABLE EN L'ÉTAT (constaté le 8 décembre 2026)
+
+Les étapes 01 à 06 sont la chaîne de quantification INT8 qui a produit
+l'ancien modèle manioc. Elle ne peut plus être rejouée depuis le dépôt :
+
+  - `plant_disease_model.keras` (~395 Mo), son point de départ, est exclu
+    par .gitignore et n'est pas hébergé ;
+  - `assets/models/labels.txt`, son espace de labels, a été retiré du
+    dépôt le 8 décembre 2026 (docs/technical-debt.md, ML-03) ;
+  - son produit, `assets/models/model.tflite`, a été retiré aussi.
+
+Le seul modèle embarqué aujourd'hui, `assets/models/tomate_mais/`, ne
+vient PAS de cette chaîne : il est entraîné et exporté par
+`ml/notebooks/doctagri_tomate_mais_notebook.ipynb` dans Google Colab, en
+**float32 normalisé ImageNet**, et non en INT8. Les cibles chiffrées
+citées dans ces scripts (< 3 Mo, > 92 %, < 50 ms) sont celles de l'ancien
+modèle, pas des mesures du modèle actif — celles-ci sont dans
+`assets/models/tomate_mais/config.json` et `rapport.md`.
+
+Pour rejouer cette chaîne il faudrait : les poids `.keras` d'origine, un
+fichier de labels dans leur ordre d'entraînement, et un jeu de test
+étiqueté. Les scripts eux-mêmes restent génériques — ils prennent tous
+leurs chemins en argument — donc utilisables sur un autre modèle.
+--------------------------------------------------------------------------
 """
 
 import os
@@ -27,6 +53,8 @@ def package_artifact(
     print(f"  Version  : {version}")
     print(f"  Accuracy : {accuracy}")
     print(f"  Assets   : {assets_models_dir}")
+
+    _refuser_ancienne_disposition(assets_models_dir)
 
     if mean is None:
         mean = [123.675, 116.28, 103.53]
@@ -59,6 +87,9 @@ def package_artifact(
     }
 
     registry_file = os.path.join(output_dir, "registry.json")
+    # output_dir n'était pas créé : le script échouait sur FileNotFoundError
+    # juste avant d'écrire le registre, après avoir déjà copié le modèle.
+    os.makedirs(output_dir, exist_ok=True)
     registry = []
     if os.path.exists(registry_file):
         with open(registry_file) as f:
@@ -75,6 +106,40 @@ def package_artifact(
     print(f"  Registry: {registry_file}")
 
     return registry_file
+
+
+
+def _refuser_ancienne_disposition(assets_models_dir: str) -> None:
+    """Empêche de recréer la disposition d'assets retirée le 8 décembre 2026.
+
+    Cette fonction écrit `<assets_models_dir>/model.tflite` et un
+    `registry.json`. C'est exactement ce que la table rase a retiré du dépôt
+    (docs/technical-debt.md, ML-03) : un modèle à la racine de `assets/models/`
+    et un registre que plus aucun code Dart ne lit. Écrire là ré-introduirait
+    silencieusement le défaut.
+
+    La convention actuelle est un dossier par modèle,
+    `assets/models/<id>/{model.tflite, class_names.json, config.json,
+    rapport.md}`, produit par le notebook Colab. Ce script ne sait pas écrire
+    `config.json` ; il ne doit donc pas publier dans `assets/models/`.
+    """
+    chemin = os.path.abspath(assets_models_dir)
+    if os.path.basename(chemin) == "models" and os.path.basename(
+        os.path.dirname(chemin)
+    ) == "assets":
+        raise SystemExit(
+            "REFUS : ce script écrirait "
+            f"{os.path.join(assets_models_dir, 'model.tflite')} et un "
+            "registry.json, la disposition retirée du dépôt le 8 décembre 2026 "
+            "(docs/technical-debt.md, ML-03).\n"
+            "La convention actuelle est un dossier par modèle, "
+            "assets/models/<id>/ avec model.tflite, class_names.json, "
+            "config.json et rapport.md, produit par "
+            "ml/notebooks/doctagri_tomate_mais_notebook.ipynb.\n"
+            "Pour empaqueter malgré tout un modèle hors de assets/, passer un "
+            "--assets_models_dir qui n'est pas assets/models (par exemple "
+            "ml/models/<id>)."
+        )
 
 
 if __name__ == "__main__":

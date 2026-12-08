@@ -21,6 +21,20 @@ que l'application) et répond à trois questions :
   python 11_verifier_modele_photos_connues.py --images_dir /chemin/vers/le/dossier --par_classe 20
 
 Les photos téléchargées vont dans ml/datasets/plantvillage_echantillon : ne les mettez pas dans Git.
+
+Modèle par défaut : `assets/models/tomate_mais/`, le seul embarqué depuis le
+8 décembre 2026. Il ne connaît que 14 classes (tomate et maïs) : les
+sous-dossiers PlantVillage des autres cultures sont donc listés comme ignorés,
+ce qui est le comportement attendu et non une erreur. Les chemins
+`assets/models/plantvillage/model_int8.tflite` et `assets/models/labels.txt`
+des versions précédentes ont été retirés du dépôt (docs/technical-debt.md,
+ML-03).
+
+Ce que ce script ne mesure pas : il ne présente au modèle que des photos de
+classes qu'il connaît. Il ne dit donc rien du défaut ML-02 — la réponse
+obligatoire du modèle sur une plante hors périmètre. Pour cela, lui donner un
+dossier de cultures absentes du modèle et regarder combien de diagnostics il
+affiche quand même.
 """
 
 import argparse
@@ -38,16 +52,23 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from app_inference import IMAGE_EXTS, TFLiteModel, normalized_entropy  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
-MODELE = ROOT / "assets" / "models" / "plantvillage" / "model_int8.tflite"
-LABELS = ROOT / "assets" / "models" / "plantvillage" / "class_names.json"
+MODELE = ROOT / "assets" / "models" / "tomate_mais" / "model.tflite"
+LABELS = ROOT / "assets" / "models" / "tomate_mais" / "class_names.json"
 ECHANTILLON = ROOT / "ml" / "datasets" / "plantvillage_echantillon"
 DEPOT_PLANTVILLAGE = "https://github.com/spMohanty/PlantVillage-Dataset"
 
-# Règles de l'application (les mêmes que dans 10_evaluate_field_accuracy.py)
+# Règles de l'application : les trois seuils de diagnosis_repository_impl.dart
+# (shouldRequestValidation), également consignés dans
+# assets/models/tomate_mais/config.json sous `regles_application`.
+# MARGE_MIN valait 0,25 dans les versions précédentes de ce fichier alors que
+# l'application utilise 0,1 : le script sous-estimait donc le nombre de
+# diagnostics réellement affichés.
 CONFIANCE_MIN = 0.50
 ENTROPIE_MAX = 0.60
-MARGE_MIN = 0.25
-FOND = "Background_without_leaves"
+MARGE_MIN = 0.10
+# La barrière « fond sans feuille » a été retirée : elle exigeait une classe
+# `Background_without_leaves` absente du modèle actif, et l'application ne
+# l'applique plus (docs/technical-debt.md, table rase du 8 décembre 2026).
 
 
 def normaliser(nom: str) -> str:
@@ -122,7 +143,7 @@ def main():
         confiances.append(confiance)
         justes += top1 == attendu
         affiche = (confiance >= CONFIANCE_MIN and normalized_entropy(p) <= ENTROPIE_MAX
-                   and marge >= MARGE_MIN and modele.labels[top1] != FOND)
+                   and marge >= MARGE_MIN)
         affichees += affiche
         affichees_justes += affiche and top1 == attendu
 

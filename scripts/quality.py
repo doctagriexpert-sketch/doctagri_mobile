@@ -21,7 +21,10 @@ def run(command, cwd=ROOT):
 
 def python_syntax():
     failures = 0
-    for directory in ('scripts', 'hooks', 'ml/pipeline'):
+    # 'ml' couvre les scripts à la racine du dossier ml : son absence a laissé
+    # ml/build_plantvillage_knowledge.py non importable du 24 novembre au
+    # 8 décembre 2026 sans qu'aucun contrôle ne le signale.
+    for directory in ('scripts', 'hooks', 'ml', 'ml/pipeline'):
         for path in sorted((ROOT / directory).glob('*.py')):
             try:
                 ast.parse(path.read_text(encoding='utf-8-sig'), filename=str(path))
