@@ -77,51 +77,58 @@ make all           # Run full pipeline
 | Target Accuracy | > 92% |
 | Target Latency | < 50ms |
 
-## Preprocessing — depends on the model's INPUT dtype
+## Prétraitement — dépend du dtype d'ENTRÉE du modèle
 
-⚠️ Read the input dtype from the model; do not assume. Both bundled models are
-full-integer quantized → **uint8 input**, fed RAW 0-255 (this is what INT8
-calibration in step 2 expects). ImageNet normalization applies ONLY to
-float-input models.
+:warning: Lire le dtype d'entrée dans le modèle ; ne pas le supposer. Le seul
+modèle embarqué aujourd'hui, `assets/models/tomate_mais/model.tflite`, est en
+**float32** : il attend des pixels normalisés ImageNet, exactement comme
+`preprocessImage` dans `diagnosis_repository_impl.dart`. Les modèles cassava et
+plantvillage, quantifiés en entier et attendant du uint8 brut 0-255, ont été
+retirés du dépôt (voir `docs/technical-debt.md`, ML-03) : les instructions
+« uint8 brut » des versions précédentes de ce fichier ne s'appliquent plus au
+modèle actif.
 
 ```python
-# Resize: bilinear, to the size read from the model (160 or 224 — NOT hardcoded)
-# uint8-input model:  feed raw pixels 0-255  (cassava, plantvillage)
-# float-input model:  pixel = (pixel - mean) / std
+# Redimensionnement : bilinéaire, à la taille lue dans le modèle (jamais codée en dur)
+# entrée float32 (tomate_mais) : pixel = (pixel - mean) / std
+# entrée uint8 (modèles retirés) : pixels bruts 0-255, sans normalisation
 mean = [123.675, 116.28, 103.53]
 std  = [58.395, 57.12, 57.375]
 ```
 
-## Output — these models output PROBABILITIES, not logits
+## Sortie — le modèle sort des PROBABILITÉS, pas des logits
 
-⚠️ Both bundled models include a final softmax (dequantized output sums to ~1,
-scale 1/256, zero 0). Applying `softmax` again is a **double softmax** that
-crushes confidence (99% → ~7% on 39 classes). Dequantize, then renormalize —
-do NOT re-softmax. `app_inference.to_probabilities` handles both cases.
+:warning: Le modèle embarqué inclut un softmax final : sa sortie somme déjà
+à ~1. Lui appliquer `softmax` une seconde fois est un **double softmax** qui
+écrase la confiance (99 % devient ~7 % sur 39 classes). Côté application,
+`looksLikeProbabilities` détecte le cas et ne re-softmax pas ; côté Python,
+`app_inference.to_probabilities` gère les deux cas.
 
 ```python
-prob = (raw_uint8 - zero_point) * scale   # already a probability for these models
-probs = prob / prob.sum()                  # renormalize, NO softmax
+# sortie float32 (tomate_mais) : c'est DÉJÀ une probabilité
+probs = raw / raw.sum()                   # renormaliser, PAS de softmax
+# sortie quantifiée : déquantifier d'abord, puis renormaliser
+prob = (raw_uint8 - zero_point) * scale
+probs = prob / prob.sum()
 confidence = probs[argmax]
 ```
 
-## Registry
+## Provenance du modèle embarqué
 
-Each packaged model gets an entry in `ml/models/registry.json`:
+Il n'y a plus de registre. `assets/models/registry.json` et
+`ml/models/registry.json` ont été retirés : un seul modèle est embarqué, et ses
+métadonnées vivent avec lui dans `assets/models/tomate_mais/config.json`
+(version, sha256, forme d'entrée, seuils applicatifs) et `rapport.md`
+(résultats de test par classe).
 
-```json
-{
-  "version": "cassava-v1.0.0",
-  "filename": "model.tflite",
-  "sha256": "abc123...",
-  "accuracy": 0.94,
-  "mean": [123.675, 116.28, 103.53],
-  "std": [58.395, 57.12, 57.375],
-  "input_shape": [1, 224, 224, 3],
-  "num_classes": 6,
-  "released_at": "2026-04-17T00:00:00Z"
-}
-```
+Le découpage exact entraînement / validation / test de cet entraînement est
+conservé dans `ml/models/tomate_mais/repartition.json` : 16 581 chemins
+PlantVillage, 11 606 / 2 486 / 2 489. Ce fichier n'est volontairement PAS dans
+`assets/` — l'application n'en a aucun besoin et `pubspec.yaml` embarque le
+dossier entier dans l'APK. Réutiliser ce découpage lors d'un réentraînement est
+la seule façon de comparer honnêtement les résultats aux 96,8 % de la baseline :
+avec un découpage retiré au hasard, des photos de la même feuille passent d'un
+côté à l'autre et le score monte sans que le modèle soit meilleur.
 
 ## Notebooks d'entraînement & Stockage des poids bruts
 

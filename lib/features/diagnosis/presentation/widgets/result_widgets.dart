@@ -543,19 +543,29 @@ class ConfidenceExplanation extends StatelessWidget {
     final Color color;
     final IconData icon;
 
+    // La confiance affichee est une probabilite softmax CALCULEE SUR LES
+    // SEULES CLASSES TOMATE ET MAIS du modele. Elle dit laquelle de ces
+    // maladies ressemble le plus a l'image, jamais si la plante relevait du
+    // perimetre. Un chiffre eleve sur une plante hors perimetre reste eleve :
+    // le presenter comme une "fiabilite" (ancienne formulation, avec une
+    // coche verte) transformait une erreur en certitude affichee.
     if (confidence > 0.7) {
-      title = 'Résultat fiable';
-      message = 'L\'IA est très confiante dans ce diagnostic.';
-      color = AppColors.healthy;
-      icon = Icons.verified;
-    } else if (confidence > 0.4) {
-      title = 'Résultat modéré';
+      title = 'Correspondance forte';
       message =
-          'Le diagnostic est probable mais pourrait nécessiter une confirmation.';
+          "Parmi les maladies de la tomate et du maïs que l'IA connaît, "
+          "c'est celle qui ressemble le plus à la photo. Ce n'est pas une "
+          "garantie : l'IA ne sait pas reconnaître les autres cultures.";
+      color = AppColors.healthy;
+      icon = Icons.insights;
+    } else if (confidence > 0.4) {
+      title = 'Correspondance moyenne';
+      message =
+          "Le diagnostic est incertain. Faites-le confirmer par un agent "
+          "agricole avant d'acheter ou d'appliquer un traitement.";
       color = AppColors.warning;
       icon = Icons.warning_amber;
     } else {
-      title = 'Résultat incertain';
+      title = 'Correspondance faible';
       message =
           'Prenez une nouvelle photo avec:\n• Meilleur éclairage\n• Feuille bien centrée\n• Image nette';
       color = AppColors.danger;

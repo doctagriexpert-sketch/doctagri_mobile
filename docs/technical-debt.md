@@ -49,3 +49,92 @@ L'audit technique de préparation au jury recense les reproductions et les crit�
 - **TERRA-AUDIO (P2)** : bouton « Écouter » du simulateur affichant seulement un texte fixe. Résolution : lecture du conseil courant vérifiée ou fonction renommée en aperçu (A6).
 - **TERRA-QA (P2)** : lint non configuré, absence de job Terra Orbit dans les workflows examinés et test de page acceptant le secours silencieux. Résolution : contrôles non interactifs, scénarios d'erreur et version de démonstration reproductible (A7–A8).
 - **TERRA-COMPARE (P1 avant démonstration des gains)** : les nouvelles cartes de recommandations omettent la météo transmise au scénario principal ; une même rotation donne 45,2 contre 51,7 dans la reproduction avec sécheresse. Résolution : contexte identique pour tous les appels et test d'égalité des résultats pour le plan actif, avec météo complète. Séquences et écarts documentés dans les contrats de simulation.
+
+## Diagnostic hors-domaine — constat et table rase du 8 décembre 2026
+
+Essais terrain sur feuilles de manioc : l'application a répondu
+« Helminthosporiose du maïs » à 77 % de confiance, avec le badge « Résultat
+fiable », une gravité GRAVE et une recommandation de fongicide
+triazole/strobilurine. Aucun essai sur manioc n'a donné de résultat correct.
+
+- **ML-02 (P1, non résolue)** : le modèle `tomate_mais` est à monde fermé.
+  Ses 14 classes sont toutes `Corn___*` ou `Tomato___*` et le softmax
+  répartit obligatoirement 100 % entre elles : aucune sortie « je ne sais
+  pas » n'existe. Reproduction chiffrée : à top-1 = 0,77 sur 14 classes,
+  même dans le cas d'entropie maximale, `H = 0,428` (seuil 0,60), marge
+  `0,752` (seuil 0,10), confiance `0,77` (seuil 0,50) — aucune abstention
+  possible. Les seuils ne sont pas mal réglés : ils mesurent l'incertitude
+  À L'INTÉRIEUR des 14 classes, pas le fait que la plante n'en relève pas.
+  Le défaut était déjà mesuré dans le rapport d'entraînement du modèle,
+  `assets/models/tomate_mais/rapport.md` : `diagnostic_sur_autres_cultures =
+  0,885`. Sur des photos d'autres cultures, le modèle donne quand même un
+  diagnostic dans 88,5 % des cas. Le même rapport relève
+  `devine_avec_les_bords_seuls = 0,676` : en ne regardant que les bords de
+  l'image, on retrouve la classe dans 68 % des cas. Les 96,8 % d'exactitude
+  sont donc en partie une lecture du fond uniforme de PlantVillage, ce qui
+  explique l'écart avec le comportement au champ. Ces deux chiffres n'étaient
+  remontés ni dans la documentation du projet ni dans l'application.
+  Résolution engagée : classe `Autre___hors_perimetre` entraînée dans le
+  modèle lui-même. Corpus terrain assemblé
+  (`ml/pipeline/12_build_autre_corpus.py`, 80 photos dont 17 de manioc) et
+  notebook modifié. **L'entraînement n'a pas été exécuté** : il exige le jeu
+  PlantVillage complet, absent en local. Critère de résolution : taux de
+  rejet mesuré sur les photos de manioc du Togo et sur des cultures
+  PlantVillage jamais vues à l'entraînement, APK réinstallé et essai terrain
+  refait sur manioc.
+- **ML-03 (P2, résolue le 8 décembre 2026)** : `assets/models/registry.json`
+  déclarait un modèle `cassava` actif alors que `ModelCatalog.all` ne
+  chargeait que `plantVillage`, et la classe `ModelRegistry` qui lisait ce
+  fichier n'était référencée nulle part. Retirés du dépôt : `model.tflite`
+  (manioc), `labels.txt`, `registry.json`, le dossier `plantvillage` et
+  `lib/core/ml/model_registry.dart`. `model_backup.tflite` n'était pas suivi
+  par git : conservé sur disque, retiré de `pubspec.yaml` donc exclu de
+  l'APK.
+- **UI-01 (P2, corrigée le 8 décembre 2026)** : `ConfidenceExplanation`
+  affichait « Résultat fiable — L'IA est très confiante » avec une coche
+  verte dès 0,7 de confiance softmax, en ignorant `needsValidation`. La
+  confiance softmax ne mesure pas la justesse sur une entrée hors domaine.
+  Reformulé en « Correspondance forte », avec énoncé du périmètre réel.
+- **DATA-03 (P2)** : `data/field_labels.csv` marque encore
+  `in_app_catalog = oui` pour 15 photos de manioc, étiquetage hérité de
+  l'époque où l'application embarquait un modèle manioc. Toute sélection
+  fondée sur cette colonne exclut donc du corpus de rejet exactement les
+  photos qui produisent le faux diagnostic. `12_build_autre_corpus.py`
+  contourne le problème en dérivant le périmètre de la culture observée.
+  Résolution : réétiqueter la colonne, ou la supprimer au profit d'une
+  dérivation unique à partir de `crop`.
+
+### Table rase du pipeline de diagnostic (8 décembre 2026)
+
+Une première tentative de correction ajoutait une déclaration de culture
+par l'utilisateur avant le diagnostic. Elle a été **retirée** : elle
+supposait que l'agriculteur lise trois libellés en français pour choisir sa
+culture, hypothèse que le public visé ne permet pas de faire.
+
+Le pipeline a été ramené à un chemin unique — une image, un modèle, un
+résultat — en retirant les couches qui arbitraient le résultat sans jamais
+pouvoir corriger le défaut réel :
+
+| Retiré | Raison |
+|---|---|
+| `lib/core/ml/culture_detector.dart` (entier) | Le détecteur heuristique utilisait la sortie du modèle suspect comme évidence de domaine : raisonnement circulaire. Sa prémisse documentée supposait un modèle à 14 cultures, remplacé par un modèle à 2 cultures sans que le détecteur soit revu. |
+| Fusion multi-modèles et `_filterByDomain` | Un seul modèle est chargé : il n'y avait plus rien à arbitrer. |
+| `shouldRejectAsBackground`, `isBackgroundLabel`, `backgroundProb` | Exigeaient la classe `Background_without_leaves`, absente du modèle actif. Code mort. |
+| `kSupportedCultures` / `isCultureSupported` | Toutes les classes du modèle étant déjà dans le périmètre, ce filtre ne pouvait jamais déclencher. |
+| `ModelCatalog.cassava`, `domainPrefixes` | Profil et métadonnée d'un modèle jamais chargé. |
+
+`diagnosis_repository_impl.dart` passe de 792 à 468 lignes. Les corrections
+de justesse de P07 — prétraitement EXIF, décodage float32/uint8, détection
+anti-double-softmax — sont conservées intactes : ce sont des conditions de
+lecture correcte de la sortie du modèle, pas des heuristiques de décision.
+
+Deux fichiers de tests ont été supprimés parce que leur sujet n'existe plus :
+`background_rejection_test.dart` (14 tests) et `culture_detector_test.dart`.
+La suite passe de 115 à 78 tests. Ce n'est pas un assouplissement de
+contrôle : le code testé a été retiré volontairement.
+
+**Ce que la table rase ne corrige pas.** Le comportement est désormais
+lisible et prévisible, mais le manioc reste diagnostiqué en maladie du maïs.
+Le rejet appartient au modèle (ML-02) : tant que la classe
+`Autre___hors_perimetre` n'est pas entraînée et embarquée, l'application
+répondra tomate ou maïs sur n'importe quelle plante.
