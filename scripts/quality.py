@@ -47,6 +47,9 @@ def main():
                 ([sys.executable, 'hooks/check.py', '--all'], ROOT),
                 ([sys.executable, 'scripts/check_docs.py'], ROOT),
                 ([sys.executable, '-m', 'unittest', 'discover', '-s', 'hooks/tests', '-v'], ROOT),
+                # Taxonomie des cultures : décide quelles photos de terrain
+                # apprennent au modèle à refuser une plante.
+                ([sys.executable, '-m', 'unittest', 'discover', '-s', 'ml/pipeline/tests', '-v'], ROOT),
             ]
         elif suite == 'flutter':
             commands = [

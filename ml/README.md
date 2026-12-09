@@ -196,10 +196,22 @@ classe `Autre___hors_perimetre` entraînée dans le modèle. Voir
 py -3.12 ml/pipeline/12_build_autre_corpus.py --zip
 ```
 
-Écrit `ml/datasets/autre_terrain.zip` (environ 7 Mo, 80 photos). Les images
-sont rangées en sous-dossiers par groupe de culture : c'est ce rangement qui
-permet de retrouver le manioc après l'entraînement. Le dossier
-`ml/datasets/` est ignoré par git — l'archive ne part pas dans le dépôt.
+Écrit `ml/datasets/autre_terrain.zip` (environ 7 Mo et 80 photos le
+8 décembre 2026). Les images sont rangées en sous-dossiers par groupe de
+culture : c'est ce rangement qui permet de mesurer le refus culture par
+culture, manioc compris. Le dossier `ml/datasets/` est ignoré par git —
+l'archive ne part pas dans le dépôt.
+
+Les libellés de `data/field_labels.csv` sont ramenés à un nom canonique par
+`ml/pipeline/taxonomie_cultures.py` : tout ce qui est du maïs s'appelle
+`Mais`, tout ce qui est de la tomate `Tomate`, quelle que soit l'écriture
+(`Maïs`, `Mais (jeune)`, `Mais_jeune`...). Seules les photos hors périmètre
+entrent dans l'archive ; un libellé qui hésite entre la tomate ou le maïs et
+une autre plante en est exclu jusqu'à ce qu'un agronome tranche. Le script
+affiche la correspondance appliquée à chaque libellé et signale les cultures
+absentes de la taxonomie. `--ecrire-csv` écrit en plus
+`data/field_labels_normalise.csv`, copie de l'original avec les colonnes
+`culture` et `statut_perimetre` ; l'original n'est jamais réécrit.
 
 ### 2. Téléverser dans Colab
 

@@ -22,7 +22,7 @@ pas de personne ou d'échéance fictive.
 | DOC-02 | P1 avant diffusion | `landing/index.html` annonce le diagnostic des maladies du manioc (CBB, CBSD, CGM, CMD), capacité que l'application n'a plus | Page alignée sur le périmètre réel (tomate et maïs), ou périmètre élargi puis mesuré avant de le promettre |
 | DOC-03 | Résolue le 9 décembre 2026 | La partie 11 du notebook actif disait de mettre à jour `assets/models/registry.json`, fichier retiré du dépôt, et justifiait l'identifiant `'plantvillage'` par `culture_detector.dart`, module retiré ; la partie 7 conseillait de monter le seuil contre le hors-domaine | Cellules de texte 0, 7, 9 et 11 alignées ; cellules de code inchangées. Voir le détail plus bas |
 | ML-04 | P2 | `ModelCatalog.plantVillage` garde l'identifiant `'plantvillage'` en chargeant `tomate_mais`, et trois commentaires de `lib/` décrivent encore deux modèles embarqués | Identifiant et commentaires alignés sur le modèle unique, dans un changement qui touche `lib/` |
-| ML-05 | P1 avant d'embarquer le modèle réentraîné | La classe de rejet doit refuser toute culture hors tomate et maïs, mais elle ne refuse bien que ce qui ressemble à ses exemples : aucune graminée proche du maïs (sorgho, mil, riz) ni solanacée locale (piment, aubergine, gboma) dans le corpus, et le périmètre du script 12 repose sur une correspondance exacte du libellé `Mais` | Graminées et solanacées locales photographiées et présentes dans « autre » ; refus mesuré pour chaque groupe dans `rapport.md` ; `IN_SCOPE_CROPS` vérifié contre les libellés réels de `field_labels.csv` |
+| ML-05 | P1 avant d'embarquer le modèle réentraîné | La classe de rejet doit refuser toute culture hors tomate et maïs, mais elle ne refuse bien que ce qui ressemble à ses exemples : aucune graminée proche du maïs (sorgho, mil, riz) ni solanacée locale (piment, aubergine, gboma) dans le corpus, (le périmètre par libellé exact du script 12 est corrigé par une taxonomie le 9 décembre 2026) | Graminées et solanacées locales photographiées et présentes dans « autre » ; refus mesuré pour chaque groupe dans `rapport.md` ; correspondance de la taxonomie relue sur les libellés réels de `field_labels.csv` |
 | KB-01 | P2 | 31 des 46 fiches de `diseases_knowledge.json` ne correspondent à aucune classe du modèle actif, et sont quand même envoyées à la traduction NLLB au démarrage | Périmètre de `getAllDiseases()` décidé : filtrer la préparation des traductions sur les classes du modèle, ou retirer les fiches orphelines en conservant le contenu sourcé |
 | DATA-04 | P2 | Les fichiers de `data/` relevés comme contenant des références périmées n'ont pas pu être examinés : dossier ignoré par git, absent du clone | Fichiers vérifiés sur le poste du porteur de projet, ou `data/` acté comme artefact de travail hors documentation |
 
@@ -348,6 +348,17 @@ ci-dessous.
      absent du clone. Le notebook écarte désormais tout groupe de terrain dont
      le nom évoque la tomate ou le maïs, et le signale — c'est un filet, pas
      une correction du script.
+     **Corrigé le 9 décembre 2026** : `ml/pipeline/taxonomie_cultures.py`
+     ramène chaque libellé à un nom canonique (`Mais`, `Tomate`, `Manioc`,
+     `Sorgho`...) et à un statut — `perimetre`, `autre` ou `ambigu` — et le
+     script 12 n'utilise plus que lui. Effets mesurés sur un jeu fabriqué
+     reprenant les libellés réels : `Maïs`, `Mais (jeune)` et `Mais_jeune`
+     sont du maïs ; `Tomate/Piment` est désormais ambigu au lieu de partir
+     dans « autre » ; `Indetermine (plantule)` aussi, puisqu'une plantule
+     indéterminée peut être une jeune tomate. 11 tests dans
+     `ml/pipeline/tests/`, exécutés par `quality.py repository`. Reste à
+     relire la correspondance affichée par le script 12 sur les vrais
+     libellés, absents du clone.
   Ce qui a été fait le 9 décembre : le notebook mesure le refus pour chaque
   groupe de terrain présent dans le test, l'écrit dans `config.json`
   (`rejet_terrain_par_groupe`) et dans `rapport.md`, et sa présentation
@@ -356,8 +367,8 @@ ci-dessous.
   n'a pas été exécuté.
   Critère de résolution : photos de terrain de graminées et de solanacées
   locales ajoutées à `field_labels.csv` et présentes dans l'archive ; chaque
-  groupe refusé dans `rapport.md` ; libellés de `field_labels.csv` relus face à
-  `IN_SCOPE_CROPS` ; puis essai au champ sur au moins une graminée en plus du
+  groupe refusé dans `rapport.md` ; correspondance de la taxonomie relue sur
+  les libellés réels de `field_labels.csv` ; puis essai au champ sur au moins une graminée en plus du
   manioc.
 
 - **KB-01 (P2, non résolue)** : `assets/data/diseases_knowledge.json` contient

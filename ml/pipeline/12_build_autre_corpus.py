@@ -52,7 +52,6 @@ from __future__ import annotations
 import argparse
 import csv
 import json
-import re
 import shutil
 import sys
 import zipfile
@@ -75,76 +74,27 @@ CLASSE = "Autre___hors_perimetre"
 # S'y fier exclurait du corpus « autre » exactement les photos qui
 # produisent le faux diagnostic que cette classe doit corriger.
 #
-# Le périmètre est donc dérivé de la culture observée, face au périmètre
-# réel du modèle actif : tomate et maïs, rien d'autre.
-
-# Cultures du périmètre : elles ne vont PAS dans la classe « autre ».
-IN_SCOPE_CROPS = {
-    "Mais",
-}
-
-# Cultures dont l'étiquette n'est pas tranchée. Elles ne vont NI dans le
-# périmètre NI dans « autre » : une photo dont la culture est incertaine
-# apprendrait au modèle à rejeter des cas qu'il devrait peut-être accepter.
-# Les faire trancher par un agronome est la façon de les récupérer.
-AMBIGUOUS_CROPS = {
-    "Piment/Tomate (plantule",
-    "Mais (jeune) / graminee (a confirmer)",
-}
+# Le périmètre est donc dérivé de la culture observée, ramenée à son nom
+# canonique par `taxonomie_cultures.py` : tout ce qui est du maïs s'appelle
+# « Mais », tout ce qui est de la tomate « Tomate », quelle que soit
+# l'écriture du libellé. La correspondance exacte qui précédait ne
+# reconnaissait que le libellé `Mais` : un « Mais (jeune) » ou un
+# « Tomate/Piment » partait dans la classe de rejet et aurait appris au
+# modèle à refuser ce qu'il doit diagnostiquer.
+#
+# Seules les photos de statut « autre » entrent dans l'archive. Les photos
+# « perimetre » et « ambigu » en sont exclues ; les ambiguës sont à faire
+# trancher par un agronome.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from taxonomie_cultures import Culture, classer  # noqa: E402
 
 # Groupe de mesure du manioc, tel que le notebook le cherche.
 GROUPE_MANIOC = "manioc"
-GROUPE_MANIOC_INCERTAIN = "manioc-incertain"
 
-
-def slug(texte: str) -> str:
-    """Nom de dossier sûr : minuscules, un tiret pour tout le reste.
-
-    Les cultures de `field_labels.csv` ont été saisies à la main et
-    contiennent des barres obliques, des parenthèses non fermées et des
-    espaces (`"Oignon / ciboule"`, `"Ornemental/aromatique (Plectranthus"`).
-    Utilisées telles quelles comme noms de dossier, elles créeraient une
-    arborescence involontaire ou casseraient l'archive.
-    """
-    return re.sub(r"[^a-z0-9]+", "-", texte.strip().lower()).strip("-") or "inconnu"
-
-
-def groupe_culture(crop: str) -> str:
-    """Groupe de mesure dérivé de la culture observée.
-
-    `field_labels.csv` écrit le manioc de cinq façons : `Manioc`,
-    `Manioc (jeune plant)`, `Manioc (jeune)`, `Manioc (jeune) / Cleome
-    (a confirmer)` et `Mixte (laitue + manioc)`. Un slug par libellé
-    produirait cinq dossiers de une à douze photos, et « le taux de rejet
-    sur le manioc » n'aurait plus de référent.
-
-    Les deux derniers libellés ne sont pas du manioc pur : l'un hésite avec
-    une autre plante, l'autre montre deux cultures dans le cadre. Ils vont
-    dans un groupe séparé. Les compter avec le manioc pur fausserait la
-    mesure dans un sens qu'on ne saurait pas estimer — et sur un effectif
-    aussi petit, deux photos déplacent le résultat de plus de dix points.
-    """
-    c = crop.strip().lower()
-    if c.startswith("manioc") and "confirmer" not in c:
-        return GROUPE_MANIOC
-    if "manioc" in c:
-        return GROUPE_MANIOC_INCERTAIN
-    if c.startswith("aucune"):
-        # « Aucune (hors-sujet: animal) », « ... mollusque/ravageur », « ... debris ».
-        # Aucune plante dans le cadre : c'est un cas de rejet légitime, et
-        # il mérite son propre groupe pour ne pas être lu comme une culture.
-        return "sans-plante"
-    return slug(crop)
-
-
-def classify(crop: str) -> str:
-    """Retourne 'perimetre', 'ambigu' ou 'autre' pour une culture observée."""
-    crop = crop.strip()
-    if crop in IN_SCOPE_CROPS:
-        return "perimetre"
-    if crop in AMBIGUOUS_CROPS:
-        return "ambigu"
-    return "autre"
+# Copie normalisée des étiquettes, écrite à côté de l'original avec --ecrire-csv.
+# L'original n'est jamais réécrit : son libellé brut reste la trace de ce qui a
+# été observé, la colonne `culture` ajoutée est le nom canonique.
+LABELS_NORMALISES = ROOT / "data" / "field_labels_normalise.csv"
 
 
 def load_rows() -> list[dict[str, str]]:
@@ -154,17 +104,33 @@ def load_rows() -> list[dict[str, str]]:
         return list(csv.DictReader(handle))
 
 
+def culture_de(row: dict[str, str]) -> Culture:
+    return classer(row.get("crop") or "")
+
+
 def select(rows: list[dict[str, str]]) -> tuple[list[dict[str, str]], Counter]:
     """Retourne les lignes de la classe « autre » et le décompte des écartées."""
     kept: list[dict[str, str]] = []
     skipped: Counter = Counter()
     for row in rows:
-        verdict = classify(row.get("crop") or "?")
-        if verdict == "autre":
+        statut = culture_de(row).statut
+        if statut == "autre":
             kept.append(row)
         else:
-            skipped[verdict] += 1
+            skipped[statut] += 1
     return kept, skipped
+
+
+def ecrire_csv_normalise(rows: list[dict[str, str]]) -> None:
+    """Copie de field_labels.csv avec le nom canonique et le statut ajoutés."""
+    colonnes = list(rows[0].keys()) if rows else ["image", "crop"]
+    colonnes += [c for c in ("culture", "statut_perimetre") if c not in colonnes]
+    with LABELS_NORMALISES.open("w", encoding="utf-8", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=colonnes)
+        writer.writeheader()
+        for row in rows:
+            c = culture_de(row)
+            writer.writerow({**row, "culture": c.nom, "statut_perimetre": c.statut})
 
 
 def resolve_photo(name: str) -> Path | None:
@@ -208,7 +174,8 @@ def export_images(
 
     for path, row in resolved:
         crop = (row.get("crop") or "?").strip()
-        groupe = groupe_culture(crop)
+        culture = culture_de(row)
+        groupe = culture.groupe
         dossier = images_dir / groupe
         dossier.mkdir(parents=True, exist_ok=True)
 
@@ -230,6 +197,7 @@ def export_images(
                 "fichier": f"{CLASSE}/{groupe}/{cible.name}",
                 "source": path.name,
                 "culture": crop,
+                "culture_canonique": culture.nom,
                 "groupe": groupe,
             }
         )
@@ -252,13 +220,21 @@ def main() -> int:
             "conserver la resolution d'origine)"
         ),
     )
+    parser.add_argument(
+        "--ecrire-csv",
+        action="store_true",
+        help=(
+            "ecrire data/field_labels_normalise.csv : l'original plus le nom "
+            "canonique (culture) et le statut ; field_labels.csv n'est pas modifie"
+        ),
+    )
     args = parser.parse_args()
 
     rows = load_rows()
     kept, skipped = select(rows)
 
     by_crop = Counter((r.get("crop") or "?").strip() for r in kept)
-    by_group = Counter(groupe_culture(r.get("crop") or "?") for r in kept)
+    by_group = Counter(culture_de(r).groupe for r in kept)
     missing: list[str] = []
     resolved: list[tuple[Path, dict[str, str]]] = []
     for row in kept:
@@ -278,9 +254,32 @@ def main() -> int:
     for groupe, count in by_group.most_common():
         print(f"  {groupe:<24} {count:>3}")
     print()
-    print("Libellés d'origine :")
-    for crop, count in by_crop.most_common():
-        print(f"  {crop:<46} {count:>3}  -> {groupe_culture(crop)}")
+    print("Taxonomie appliquée à TOUS les libellés (libellé -> nom canonique, statut, groupe) :")
+    tous = Counter((r.get("crop") or "").strip() for r in rows)
+    inconnus = []
+    for crop, count in sorted(tous.items(), key=lambda kv: (classer(kv[0]).statut, classer(kv[0]).nom, kv[0])):
+        c = classer(crop)
+        marque = "" if c.connu else "   <- culture absente de la taxonomie"
+        print(f"  {crop or '(vide)':<46} {count:>3}  -> {c.nom:<16} {c.statut:<10} {c.groupe}{marque}")
+        if not c.connu:
+            inconnus.append(crop)
+    if inconnus:
+        print()
+        print("A ajouter dans ALIAS de ml/pipeline/taxonomie_cultures.py (elles vont")
+        print("quand même dans « autre », mais sous un nom de groupe provisoire) :")
+        for crop in inconnus:
+            print(f"  {crop}")
+    ambigus = [crop for crop in tous if classer(crop).statut == "ambigu"]
+    if ambigus:
+        print()
+        print("Exclues de l'archive tant qu'un agronome n'a pas tranché (statut ambigu) :")
+        for crop in ambigus:
+            print(f"  {crop}")
+
+    if args.ecrire_csv:
+        ecrire_csv_normalise(rows)
+        print()
+        print(f"Étiquettes normalisées écrites : {LABELS_NORMALISES.relative_to(ROOT)}")
 
     if by_group.get(GROUPE_MANIOC, 0) == 0:
         print()
