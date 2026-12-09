@@ -61,7 +61,13 @@ K_MAX_ENTROPY = 0.6
 CULTURE_FR = {
     "Tomato": "Tomate",
     "Corn": "Maïs",
+    "Autre": "Hors périmètre",
 }
+
+# Classe de rejet entraînée dans le modèle : quand elle sort en tête, aucune
+# maladie n'est annoncée. La présenter comme une « correspondance forte »
+# ferait lire un refus comme un diagnostic.
+CLASSE_REJET = "Autre___hors_perimetre"
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 MODEL_DIR = os.path.join(REPO_ROOT, "assets", "models", "tomate_mais")
@@ -97,7 +103,11 @@ def verdict(probs: np.ndarray, labels: list) -> dict:
         flags.append(f"marge {margin:.2f} < {K_AMBIGUITY_MARGIN}")
     if entropy > K_MAX_ENTROPY:
         flags.append(f"entropie {entropy:.2f} > {K_MAX_ENTROPY}")
-    if flags:
+    if top1_label == CLASSE_REJET:
+        decision = ("REFUS — culture non reconnue",
+                    "le modèle a choisi sa classe de rejet : aucune maladie annoncée"
+                    + (f" ({' ; '.join(flags)})" if flags else ""))
+    elif flags:
         decision = ("DIAGNOSTIC — validation recommandée", " ; ".join(flags))
     else:
         decision = ("CORRESPONDANCE FORTE", "les trois seuils internes sont au vert")
@@ -189,9 +199,15 @@ def main():
     print(f"VERDICT APP : {title}")
     print(f"   ({why})")
     print()
-    print("Rappel : le modèle ne connaît que la tomate et le maïs. Sur toute")
-    print("autre plante il répond quand même l'une de ses 14 classes — voir")
-    print("ML-02 dans docs/technical-debt.md.")
+    if CLASSE_REJET in model.labels:
+        print("Rappel : le modèle ne diagnostique que la tomate et le maïs. Sa classe de")
+        print("rejet ne refuse bien que ce qui ressemble à ses exemples : une plante ou")
+        print("une photo d'un genre jamais vu peut encore recevoir une maladie — voir")
+        print("ML-05 et ML-06 dans docs/technical-debt.md.")
+    else:
+        print("Rappel : le modèle ne connaît que la tomate et le maïs. Sur toute")
+        print("autre plante il répond quand même l'une de ses classes — voir")
+        print("ML-02 dans docs/technical-debt.md.")
     print()
 
 

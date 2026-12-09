@@ -23,6 +23,8 @@ pas de personne ou d'échéance fictive.
 | DOC-03 | Résolue le 9 décembre 2026 | La partie 11 du notebook actif disait de mettre à jour `assets/models/registry.json`, fichier retiré du dépôt, et justifiait l'identifiant `'plantvillage'` par `culture_detector.dart`, module retiré ; la partie 7 conseillait de monter le seuil contre le hors-domaine | Cellules de texte 0, 7, 9 et 11 alignées ; cellules de code inchangées. Voir le détail plus bas |
 | ML-04 | P2 | `ModelCatalog.plantVillage` garde l'identifiant `'plantvillage'` en chargeant `tomate_mais`, et trois commentaires de `lib/` décrivent encore deux modèles embarqués | Identifiant et commentaires alignés sur le modèle unique, dans un changement qui touche `lib/` |
 | ML-05 | P1 avant d'embarquer le modèle réentraîné | La classe de rejet doit refuser toute culture hors tomate et maïs, mais elle ne refuse bien que ce qui ressemble à ses exemples : aucune graminée proche du maïs (sorgho, mil, riz) ni solanacée locale (piment, aubergine, gboma) dans le corpus, (le périmètre par libellé exact du script 12 est corrigé par une taxonomie le 9 décembre 2026) | Graminées et solanacées locales photographiées et présentes dans « autre » ; refus mesuré pour chaque groupe dans `rapport.md` ; correspondance de la taxonomie relue sur les libellés réels de `field_labels.csv` |
+| ML-06 | P1 avant d'embarquer | Une image sans feuille (sol, ciel, mur, gris, noir) reçoit « Mildiou de la tomate » à 70-98 % de confiance et serait affichée ; défaut ancien, présent aussi dans le modèle embarqué (87-100 %) | Photos sans feuille prises au champ dans la classe de rejet, et refus mesuré sur elles par `13_evaluer_terrain.py` |
+| UI-02 | P1 avant d'embarquer un modèle à classe de rejet | Quand le modèle répond « Culture non reconnue » à plus de 0,7, l'écran de résultat affiche aussi « Correspondance forte — parmi les maladies de la tomate et du maïs… l'IA ne sait pas reconnaître les autres cultures » : un refus présenté comme un diagnostic, et un texte qui contredit le résultat | `ConfidenceExplanation` et l'historique traitent `Autre___hors_perimetre` comme un refus, dans un changement qui touche `lib/` |
 | KB-01 | P2 | 31 des 46 fiches de `diseases_knowledge.json` ne correspondent à aucune classe du modèle actif, et sont quand même envoyées à la traduction NLLB au démarrage | Périmètre de `getAllDiseases()` décidé : filtrer la préparation des traductions sur les classes du modèle, ou retirer les fiches orphelines en conservant le contenu sourcé |
 | DATA-04 | P2 | Les fichiers de `data/` relevés comme contenant des références périmées n'ont pas pu être examinés : dossier ignoré par git, absent du clone | Fichiers vérifiés sur le poste du porteur de projet, ou `data/` acté comme artefact de travail hors documentation |
 
@@ -117,6 +119,37 @@ triazole/strobilurine. Aucun essai sur manioc n'a donné de résultat correct.
   règles de l'application. La première version de la métrique comptait un
   refus explicite comme un échec et aurait noirci le résultat ; c'est
   corrigé.
+
+  **Premier entraînement, 9 décembre 2026** (modèle
+  `tomate-mais-2026-12-09-9855aca2`, non embarqué). Mesuré dans le notebook
+  puis revérifié ici sur le `.tflite` reçu, avec le prétraitement et les
+  règles de l'application :
+  - dans le périmètre : 97,1 % d'exactitude sur 2 559 photos de test, au
+    niveau du modèle embarqué (96,8 %) ; 82 bonnes classes sur 84 photos
+    PlantVillage retéléchargées, ce qui confirme que le `.tflite` et le
+    prétraitement de l'application donnent les mêmes réponses que le
+    notebook (ces photos ont pu servir à l'entraînement : ce n'est pas une
+    mesure d'exactitude) ;
+  - cultures PlantVillage jamais vues : faux diagnostic 12,8 % contre 88,5 %
+    pour le modèle embarqué. Revérifié sur 30 autres photos de ces cultures :
+    26 refusées, contre 2 pour le modèle embarqué. L'objectif du notebook
+    (moins de 10 %) n'est pas atteint ;
+  - **manioc du Togo : non mesuré.** `repartition.json` ne contient aucune
+    photo de terrain : l'archive `autre_terrain.zip` n'a pas été fournie, et
+    l'avertissement du notebook est passé inaperçu ;
+  - **classe de rejet sous-alimentée** : environ 475 photos de laboratoire au
+    lieu des quelque 2 300 prévues. La cellule de téléchargement plafonnait
+    toutes les cultures hors tomate et maïs à `HORS_SUJET_PAR_CLASSE` (25),
+    y compris celles qui nourrissent la classe « autre ». Défaut présent
+    depuis l'ajout de la classe, corrigé le 9 décembre 2026 ; le notebook
+    s'arrête aussi dès le début si l'archive de terrain manque
+    (`EXIGER_TERRAIN`).
+  Puisque aucune photo du Togo n'a servi à cet entraînement, toutes peuvent
+  le mesurer sans biais : `ml/pipeline/13_evaluer_terrain.py` le fait,
+  culture par culture, et mesure aussi les vrais maïs et tomates refusés à
+  tort. C'est la mesure à faire avant de décider d'embarquer ce modèle. Elle
+  ne sera plus possible à l'identique après un réentraînement qui utilise
+  ces photos : le script écarte alors celles vues à l'entraînement.
 
   Réserve connue sur la méthode : les photos de terrain de la classe de
   rejet sont environ 80 contre 2 400 photos de laboratoire. Elles sont
@@ -370,6 +403,39 @@ ci-dessous.
   groupe refusé dans `rapport.md` ; correspondance de la taxonomie relue sur
   les libellés réels de `field_labels.csv` ; puis essai au champ sur au moins une graminée en plus du
   manioc.
+
+- **ML-06 (P1 avant d'embarquer, non résolue)** : une image sans feuille
+  reçoit un diagnostic confiant. Mesure du 9 décembre 2026 sur des images
+  synthétiques unies (gris, blanc, noir, vert, brun terre) : « Mildiou de la
+  tomate » à 70-98 % avec le modèle `9855aca2`, et 87-100 % avec le modèle
+  embarqué ; les trois seuils de l'application sont au vert dans tous les cas,
+  donc le diagnostic serait affiché. Ce n'est pas une régression, c'est un
+  défaut ancien que la classe de rejet ne couvre pas : elle n'a vu que des
+  feuilles. Une image unie n'est pas une photo réelle, et la mesure ne dit pas
+  ce que donne une vraie photo de sol ; elle montre seulement que rien
+  n'apprend au modèle qu'« aucune feuille » existe. Le dossier
+  `Background_without_leaves` de PlantVillage n'est pas dans `raw/color`, et
+  le groupe de terrain `sans-plante` compte quelques photos seulement.
+  Résolution : photographier au champ sol nu, mains, ciel, outils, murs ;
+  les étiqueter `Aucune (sol)`, `Aucune (main)`… (la taxonomie les range dans
+  `sans-plante`, donc dans la classe de rejet) ; mesurer le refus sur des
+  photos sans feuille jamais vues avec `13_evaluer_terrain.py`.
+
+- **UI-02 (P1 avant d'embarquer un modèle à classe de rejet, non résolue)** :
+  l'application ne connaît pas la classe de rejet ; `lib/` ne mentionne
+  nulle part `Autre___hors_perimetre`. Le résultat « Culture non reconnue »
+  passe par le même écran qu'une maladie : la fiche de
+  `diseases_knowledge.json` est correcte (aucun traitement, gravité
+  « aucune », donc pas de badge), mais `ConfidenceExplanation`
+  (`lib/features/diagnosis/presentation/widgets/result_widgets.dart`)
+  affiche « Correspondance forte » au-dessus de 0,7, avec le texte « Parmi les
+  maladies de la tomate et du maïs que l'IA connaît, c'est celle qui ressemble
+  le plus à la photo… l'IA ne sait pas reconnaître les autres cultures ». Le
+  texte contredit le résultat affiché juste au-dessus. Rien de dangereux —
+  aucun produit n'est proposé — mais un refus volontaire présenté comme un
+  diagnostic. Non corrigé : `lib/` est hors du périmètre de ce changement.
+  À vérifier dans le même changement : l'historique, les statistiques et la
+  synchronisation comptent-ils un refus comme un diagnostic de maladie ?
 
 - **KB-01 (P2, non résolue)** : `assets/data/diseases_knowledge.json` contient
   46 fiches. 14 correspondent aux classes du modèle actif ; une,

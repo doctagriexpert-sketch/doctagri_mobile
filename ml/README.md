@@ -213,6 +213,19 @@ absentes de la taxonomie. `--ecrire-csv` écrit en plus
 `data/field_labels_normalise.csv`, copie de l'original avec les colonnes
 `culture` et `statut_perimetre` ; l'original n'est jamais réécrit.
 
+### Mesurer un modèle sur les photos du Togo
+
+```
+py -3.12 ml/pipeline/13_evaluer_terrain.py --modele chemin/vers/tomate_mais
+```
+
+Passe chaque photo de `data/field_photos` dans le modèle, avec le
+prétraitement et les règles de l'application, et donne culture par culture :
+les photos hors périmètre refusées ou diagnostiquées à tort (manioc compris,
+critère de ML-02), et les vrais maïs et tomates diagnostiqués, refusés à tort
+ou confondus. Les photos vues à l'entraînement sont écartées d'après le
+`repartition.json` du modèle. À lancer avant d'embarquer un modèle.
+
 ### 2. Téléverser dans Colab
 
 | Fichier | Chemin attendu dans Colab | Obligatoire |
@@ -220,9 +233,10 @@ absentes de la taxonomie. `--ecrire-csv` écrit en plus
 | `ml/datasets/autre_terrain.zip` | `/content/autre_terrain.zip` | oui |
 | vos photos du Togo étiquetées | `/content/photos_togo.zip` | non (partie 9) |
 
-Sans l'archive de terrain, le notebook continue mais prévient : la classe de
-rejet n'aurait que des photos de laboratoire sur fond uniforme, et le modèle
-apprendrait à refuser le fond plutôt que la plante.
+Sans l'archive de terrain, le notebook s'arrête dès la cellule des imports
+(réglage `EXIGER_TERRAIN`) : la classe de rejet n'aurait que des photos de
+laboratoire sur fond uniforme, et le modèle apprendrait à refuser le fond
+plutôt que la plante.
 
 ### 3. Exécuter
 
