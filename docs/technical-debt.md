@@ -20,7 +20,7 @@ pas de personne ou d'échéance fictive.
 | QA-02 | P2 | Avertissement React Compiler pour TanStack Virtual et bundle dashboard de 517 ko | Compatibilité de la virtualisation vérifiée avant activation du compilateur ; découpage du bundle mesuré |
 | DOC-01 | Résolue le 8 décembre 2026 | `AGENTS.md` et `skills/` étaient ignorés par git : absents de tout clone, donc job CI `repository` rouge sur `master` depuis le 15 novembre 2026, contrôle de syntaxe Python jamais exécuté, et instructions du skill ML incorrigibles | Fichiers remis sous suivi et corrigés ; `quality.py repository` passe. Voir le détail plus bas |
 | DOC-02 | P1 avant diffusion | `landing/index.html` annonce le diagnostic des maladies du manioc (CBB, CBSD, CGM, CMD), capacité que l'application n'a plus | Page alignée sur le périmètre réel (tomate et maïs), ou périmètre élargi puis mesuré avant de le promettre |
-| DOC-03 | P1 avant le prochain entraînement | La partie 11 du notebook actif dit de mettre à jour `assets/models/registry.json`, fichier retiré du dépôt, et justifie l'identifiant `'plantvillage'` par `culture_detector.dart`, module retiré | Partie 11 du notebook relue et alignée sur la disposition actuelle, dans un changement qui touche `ml/notebooks/` |
+| DOC-03 | Résolue le 9 décembre 2026 | La partie 11 du notebook actif disait de mettre à jour `assets/models/registry.json`, fichier retiré du dépôt, et justifiait l'identifiant `'plantvillage'` par `culture_detector.dart`, module retiré ; la partie 7 conseillait de monter le seuil contre le hors-domaine | Cellules de texte 0, 7, 9 et 11 alignées ; cellules de code inchangées. Voir le détail plus bas |
 | ML-04 | P2 | `ModelCatalog.plantVillage` garde l'identifiant `'plantvillage'` en chargeant `tomate_mais`, et trois commentaires de `lib/` décrivent encore deux modèles embarqués | Identifiant et commentaires alignés sur le modèle unique, dans un changement qui touche `lib/` |
 | KB-01 | P2 | 31 des 46 fiches de `diseases_knowledge.json` ne correspondent à aucune classe du modèle actif, et sont quand même envoyées à la traduction NLLB au démarrage | Périmètre de `getAllDiseases()` décidé : filtrer la préparation des traductions sur les classes du modèle, ou retirer les fiches orphelines en conservant le contenu sourcé |
 | DATA-04 | P2 | Les fichiers de `data/` relevés comme contenant des références périmées n'ont pas pu être examinés : dossier ignoré par git, absent du clone | Fichiers vérifiés sur le poste du porteur de projet, ou `data/` acté comme artefact de travail hors documentation |
@@ -265,7 +265,7 @@ ci-dessous.
   correction de documentation technique. Résolution : page alignée sur le
   périmètre réel, ou périmètre élargi puis mesuré avant d'être promis.
 
-- **DOC-03 (P1 avant le prochain entraînement, non résolue)** : la partie 11
+- **DOC-03 (résolue le 9 décembre 2026)** : la partie 11
   du notebook actif, « Brancher le modèle dans l'application »
   (`ml/notebooks/doctagri_tomate_mais_notebook.ipynb`, cellule 26), contient
   deux instructions périmées. C'est le document que le porteur de projet suivra
@@ -280,8 +280,29 @@ ci-dessous.
      conclusion — garder l'identifiant — reste la bonne pour ne pas élargir le
      changement, mais la raison donnée est fausse ; l'identifiant ne sert plus
      qu'aux traces de débogage (voir ML-04).
-  Non corrigé ici : `ml/notebooks/` est exclu de ce changement, un travail
-  parallèle y est en cours. Les étapes 1, 2, 4 et 6 restent exactes.
+  Non corrigé le 8 décembre : `ml/notebooks/` était exclu de ce changement, un
+  travail parallèle y était en cours.
+
+  Résolution, le 9 décembre 2026, au moment de lancer l'entraînement : seules
+  des cellules de texte ont été modifiées, le script de correction vérifiant
+  que les cellules de code restaient identiques octet pour octet.
+  - Cellule 0 (présentation) : annonce la quinzième classe et ajoute une
+    section « Avant de lancer » qui exige `autre_terrain.zip`, produit par
+    `ml/pipeline/12_build_autre_corpus.py --zip`. Sans cette archive le
+    notebook tourne mais la classe de rejet n'apprend que des fonds de
+    laboratoire ; l'ancien texte disait « rien à modifier pour un premier
+    essai ».
+  - Cellule 17 (partie 7) : citait la pomme de terre et le poivron comme
+    cultures de test, alors qu'elles entraînent désormais la classe de
+    rejet, et conseillait de « monter `SEUIL_MINIMUM` » contre les faux
+    diagnostics hors domaine — exactement la réponse que ML-02 écarte.
+  - Cellule 21 (partie 9) : un dossier `autre` attend « Culture non
+    reconnue » ou l'abstention, et ne doit pas reprendre les photos de
+    `autre_terrain.zip`, déjà vues à l'entraînement.
+  - Cellule 26 (partie 11) : réécrite sur la disposition actuelle. Le dossier
+    est déjà déclaré et chargé ; passer à 15 classes ne demande aucun code ;
+    lire le rapport avant d'embarquer ; remplacer les cinq fichiers ensemble ;
+    plus de registre ; essai au champ sur manioc comme seul verdict.
 
 - **ML-04 (P2, non résolue)** : écarts de nommage et de commentaires dans
   `lib/`, non corrigés parce que ce changement ne touche pas `lib/`.
