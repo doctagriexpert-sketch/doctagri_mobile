@@ -22,6 +22,7 @@ pas de personne ou d'échéance fictive.
 | DOC-02 | P1 avant diffusion | `landing/index.html` annonce le diagnostic des maladies du manioc (CBB, CBSD, CGM, CMD), capacité que l'application n'a plus | Page alignée sur le périmètre réel (tomate et maïs), ou périmètre élargi puis mesuré avant de le promettre |
 | DOC-03 | Résolue le 9 décembre 2026 | La partie 11 du notebook actif disait de mettre à jour `assets/models/registry.json`, fichier retiré du dépôt, et justifiait l'identifiant `'plantvillage'` par `culture_detector.dart`, module retiré ; la partie 7 conseillait de monter le seuil contre le hors-domaine | Cellules de texte 0, 7, 9 et 11 alignées ; cellules de code inchangées. Voir le détail plus bas |
 | ML-04 | P2 | `ModelCatalog.plantVillage` garde l'identifiant `'plantvillage'` en chargeant `tomate_mais`, et trois commentaires de `lib/` décrivent encore deux modèles embarqués | Identifiant et commentaires alignés sur le modèle unique, dans un changement qui touche `lib/` |
+| ML-05 | P1 avant d'embarquer le modèle réentraîné | La classe de rejet doit refuser toute culture hors tomate et maïs, mais elle ne refuse bien que ce qui ressemble à ses exemples : aucune graminée proche du maïs (sorgho, mil, riz) ni solanacée locale (piment, aubergine, gboma) dans le corpus, et le périmètre du script 12 repose sur une correspondance exacte du libellé `Mais` | Graminées et solanacées locales photographiées et présentes dans « autre » ; refus mesuré pour chaque groupe dans `rapport.md` ; `IN_SCOPE_CROPS` vérifié contre les libellés réels de `field_labels.csv` |
 | KB-01 | P2 | 31 des 46 fiches de `diseases_knowledge.json` ne correspondent à aucune classe du modèle actif, et sont quand même envoyées à la traduction NLLB au démarrage | Périmètre de `getAllDiseases()` décidé : filtrer la préparation des traductions sur les classes du modèle, ou retirer les fiches orphelines en conservant le contenu sourcé |
 | DATA-04 | P2 | Les fichiers de `data/` relevés comme contenant des références périmées n'ont pas pu être examinés : dossier ignoré par git, absent du clone | Fichiers vérifiés sur le poste du porteur de projet, ou `data/` acté comme artefact de travail hors documentation |
 
@@ -319,6 +320,45 @@ ci-dessous.
   seuls les exemples chiffrés sont périmés — sur 14 classes, un double softmax
   ramène 99 % à environ 17 %, pas à 7 %. Résolution : identifiant et
   commentaires alignés, avec les tests qui les couvrent.
+
+- **ML-05 (P1 avant d'embarquer le modèle réentraîné, non résolue)** : le
+  but fixé par le porteur de projet le 9 décembre 2026 est que le modèle
+  refuse **toute** culture autre que la tomate et le maïs, pas seulement le
+  manioc. La classe `Autre___hors_perimetre` est construite pour cela —
+  toutes les cultures PlantVillage hors périmètre, sauf quatre réservées au
+  test, et toutes les photos de terrain hors périmètre — mais un classifieur
+  ne refuse de façon fiable que ce qui ressemble à ce qu'il a vu dans cette
+  classe. Deux trous et une fragilité :
+  1. **Graminées.** Le sorgho, le mil, le riz et la canne à sucre ressemblent
+     au maïs, sont courants au Togo, et PlantVillage n'en contient aucun. Le
+     corpus de terrain relevé dans `FIELD_EVALUATION_P07.md` n'en nomme
+     aucun. Une feuille de sorgho a toutes les chances d'être lue
+     comme un maïs : c'est le même défaut que le manioc, sur une plante
+     encore plus proche. Seule trace dans le dépôt : le libellé
+     « Mais (jeune) / graminee (a confirmer) », que le script 12 écarte
+     justement parce qu'il est ambigu. Le rapport cite des adventices
+     sans préciser lesquelles ; certaines peuvent être des graminées.
+  2. **Solanacées locales.** Piment, aubergine et gboma ressemblent à la
+     tomate ; PlantVillage n'apporte que le poivron et la pomme de terre.
+  3. **Périmètre par libellé exact.** `ml/pipeline/12_build_autre_corpus.py`
+     ne reconnaît comme maïs que le libellé `Mais` (`IN_SCOPE_CROPS`), et
+     aucun libellé de tomate. Un maïs ou une tomate saisi autrement dans
+     `data/field_labels.csv` partirait dans « autre » et apprendrait au modèle
+     à refuser ce qu'il doit diagnostiquer. Non vérifiable ici : `data/` est
+     absent du clone. Le notebook écarte désormais tout groupe de terrain dont
+     le nom évoque la tomate ou le maïs, et le signale — c'est un filet, pas
+     une correction du script.
+  Ce qui a été fait le 9 décembre : le notebook mesure le refus pour chaque
+  groupe de terrain présent dans le test, l'écrit dans `config.json`
+  (`rejet_terrain_par_groupe`) et dans `rapport.md`, et sa présentation
+  explique comment ajouter une culture à « autre ». Vérifié par exécution des
+  blocs modifiés sur données fabriquées, sans TensorFlow ; l'entraînement réel
+  n'a pas été exécuté.
+  Critère de résolution : photos de terrain de graminées et de solanacées
+  locales ajoutées à `field_labels.csv` et présentes dans l'archive ; chaque
+  groupe refusé dans `rapport.md` ; libellés de `field_labels.csv` relus face à
+  `IN_SCOPE_CROPS` ; puis essai au champ sur au moins une graminée en plus du
+  manioc.
 
 - **KB-01 (P2, non résolue)** : `assets/data/diseases_knowledge.json` contient
   46 fiches. 14 correspondent aux classes du modèle actif ; une,
