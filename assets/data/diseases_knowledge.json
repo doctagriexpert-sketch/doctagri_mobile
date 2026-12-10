@@ -1774,34 +1774,37 @@
   },
   {
     "model_label": "Autre___hors_perimetre",
-    "culture": "Hors perimetre",
+    "culture": "Hors périmètre",
     "display_name": "Culture non reconnue",
-    "description": "Le modele n'a reconnu ni une tomate ni un mais sur cette photo. DoctAgri ne diagnostique aujourd'hui que ces deux cultures : pour toute autre plante, il ne peut pas se prononcer. Ce resultat n'est pas une panne, c'est un refus volontaire : donner quand meme un nom de maladie reviendrait a inventer un diagnostic.",
+    "description": "Le modèle n'a reconnu ni une tomate ni un maïs sur cette photo. DoctAgri ne diagnostique aujourd'hui que ces deux cultures : pour toute autre plante, il ne peut pas se prononcer. Ce résultat n'est pas une panne, c'est un refus volontaire : donner quand même un nom de maladie reviendrait à inventer un diagnostic.",
     "severity": "aucune",
     "symptoms": [
-      "La plante photographiee n'est ni une tomate ni un mais.",
+      "La plante photographiée n'est ni une tomate ni un maïs.",
       "Ou la photo ne montre pas assez clairement une feuille."
     ],
     "treatments": [
       {
-        "name": "Aucun traitement propose",
-        "description": "Aucun traitement n'est recommande, parce qu'aucune maladie n'a ete identifiee. Appliquer un produit sur la foi d'un diagnostic absent coute de l'argent sans effet sur le probleme reel.",
+        "method": "Aucun traitement proposé",
+        "description": "Aucun traitement n'est recommandé, parce qu'aucune maladie n'a été identifiée. Appliquer un produit sur la foi d'un diagnostic absent coûte de l'argent sans effet sur le problème réel.",
         "steps": [
-          "Si la plante est une tomate ou un mais, reprendre la photo : une feuille seule, a plat, bien eclairee, sur fond uniforme.",
+          "Si la plante est une tomate ou un maïs, reprendre la photo : une feuille seule, à plat, bien éclairée.",
           "Pour toute autre culture, demander l'avis d'un agent agricole (ICAT) ou d'un agronome."
         ]
       }
     ],
     "products": [],
     "prevention": [
-      "Photographier une feuille seule plutot qu'un plant entier ou une rangee.",
-      "Eviter les photos de sol, de debris ou de plusieurs cultures melangees.",
-      "Se placer a environ 20 cm de la feuille, sans ombre portee."
+      "Photographier une feuille seule plutôt qu'un plant entier ou une rangée.",
+      "Éviter les photos de sol, de débris ou de plusieurs cultures mélangées.",
+      "Se placer à environ 20 cm de la feuille, sans ombre portée."
     ],
     "validation_status": "sans_objet",
     "validated_by": null,
     "validation_date": null,
-    "source": "Classe de rejet du modele embarque, introduite pour corriger le faux diagnostic hors perimetre documente dans docs/technical-debt.md (ML-02). Pas une fiche agronomique : aucune affirmation sur une maladie n'y est faite.",
-    "disclaimer": "Fiche informative d'aide à la décision. Tout traitement phytosanitaire doit être confirmé auprès d'un conseiller agricole local (ICAT / ITRA)."
+    "source": "Classe de rejet du modèle embarqué, introduite pour corriger le faux diagnostic hors périmètre documenté dans docs/technical-debt.md (ML-02). Pas une fiche agronomique : aucune affirmation sur une maladie n'y est faite.",
+    "disclaimer": "Fiche informative d'aide à la décision. Tout traitement phytosanitaire doit être confirmé auprès d'un conseiller agricole local (ICAT / ITRA).",
+    "plain_explanation_i18n": {
+      "fr": "DoctAgri ne reconnaît ni une tomate ni un maïs sur cette photo. Aucune maladie n'est annoncée et aucun traitement n'est proposé."
+    }
   }
 ]

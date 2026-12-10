@@ -4,7 +4,20 @@ Sanitise assets/data/diseases_knowledge.json :
 1. Supprime tous les champs commerciaux (priceXof, sku, vendor) de tous les produits.
 2. Corrige les fiches du Maïs pour éliminer la bouillie bordelaise et la remplacer par les recommandations agronomiques appropriées au Togo (gestion des résidus, semences certifiées, fongicides homologués ICAT/ITRA).
 3. Ajoute à chaque fiche les métadonnées de gouvernance : validation_status, validated_by, validation_date, source, disclaimer.
+
+ATTENTION — script de remédiation ponctuelle (P07, 24 novembre 2026), déjà
+appliqué. Le relancer aujourd'hui DÉFAIT des corrections faites depuis :
+mesuré le 10 décembre 2026, il remplace le champ `source` des 46 fiches (les
+sources en ligne ajoutées par le commit 9e06dd5), réécrit description,
+traitements, prévention et explication vocale de 3 fiches du maïs, et remet
+`validation_status` sur la fiche de rejet `Autre___hors_perimetre`. Il
+réindente aussi tout le fichier (4 espaces au lieu de 2).
+
+Il n'écrit donc plus rien par défaut : il décrit ce qu'il changerait.
+L'écriture exige `--ecraser-les-fiches-corrigees`.
 """
+
+import argparse
 
 import json
 from pathlib import Path
@@ -12,7 +25,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 KNOWLEDGE_PATH = ROOT / "assets" / "data" / "diseases_knowledge.json"
 
-def sanitize():
+def sanitize(ecrire: bool = False):
     with open(KNOWLEDGE_PATH, "r", encoding="utf-8") as f:
         data = json.load(f)
 
@@ -153,6 +166,19 @@ def sanitize():
                 entry["plain_explanation_i18n"] = corr["plain_explanation_i18n"]
             sanitized_count += 1
 
+    if not ecrire:
+        with open(KNOWLEDGE_PATH, "r", encoding="utf-8") as f:
+            actuel = {e.get("model_label"): e for e in json.load(f)}
+        modifiees = [e.get("model_label") for e in data if actuel.get(e.get("model_label")) != e]
+        print(f"Simulation : {len(modifiees)} fiche(s) sur {len(data)} seraient réécrites.")
+        for label in modifiees:
+            avant, apres = actuel.get(label) or {}, next(e for e in data if e.get("model_label") == label)
+            champs = sorted(k for k in set(avant) | set(apres) if avant.get(k) != apres.get(k))
+            print(f"  {label}: {', '.join(champs)}")
+        print("Aucun fichier modifié. Ce script défait des corrections postérieures :")
+        print("voir sa docstring avant d'ajouter --ecraser-les-fiches-corrigees.")
+        return
+
     with open(KNOWLEDGE_PATH, "w", encoding="utf-8") as f:
         json.dump(data, f, indent=4, ensure_ascii=False)
 
@@ -163,4 +189,7 @@ def sanitize():
     print(f"  - Governance metadata attached to all 45 sheets.")
 
 if __name__ == "__main__":
-    sanitize()
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--ecraser-les-fiches-corrigees", action="store_true",
+                        help="écrire réellement le fichier (défait des corrections postérieures)")
+    sanitize(ecrire=parser.parse_args().ecraser_les_fiches_corrigees)
