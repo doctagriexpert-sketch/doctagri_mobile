@@ -47,6 +47,16 @@ class DiagnosisExplanationBuilder {
         result.diseaseName ??
         result.label;
 
+    if (result.isOutOfScope) {
+      return _buildRefusal(
+        result: result,
+        info: info,
+        langCode: langCode,
+        dict: dict,
+        name: name,
+      );
+    }
+
     final plain = _buildPlain(
       result: result,
       info: info,
@@ -66,6 +76,56 @@ class DiagnosisExplanationBuilder {
     return DiagnosisExplanation(
       plainText: plain,
       detailedText: detailed,
+      langCode: langCode,
+    );
+  }
+
+  /// Refus du modèle (classe de rejet) : ni « le diagnostic est », ni
+  /// gravité, ni pourcentage de confiance. Un pourcentage lu à voix haute
+  /// ferait entendre une certitude sur une maladie qui n'a pas été nommée.
+  DiagnosisExplanation _buildRefusal({
+    required DiagnosisResult result,
+    required DiseaseInfo? info,
+    required String langCode,
+    required _Dictionary dict,
+    required String name,
+  }) {
+    final plain = StringBuffer('$name. ');
+    final detailed = StringBuffer('$name. ');
+
+    final summary =
+        info?.localizedPlainExplanation(langCode) ??
+        result.diseaseDescription ??
+        '';
+    if (summary.isNotEmpty) {
+      plain.write(summary.endsWith('.') ? '$summary ' : '$summary. ');
+    }
+
+    final steps = info != null && info.treatments.isNotEmpty
+        ? info.treatments.first.steps
+        : const <String>[];
+    if (steps.isNotEmpty) {
+      plain.write('${dict.firstAction} : ${steps.first}');
+      if (!steps.first.endsWith('.')) plain.write('.');
+    } else if (info == null && result.treatmentAdvice.isNotEmpty) {
+      plain.write(result.treatmentAdvice);
+    }
+
+    final description =
+        info?.localizedDescription(langCode) ?? result.diseaseDescription;
+    if (description != null && description.isNotEmpty) {
+      detailed.write('$description ');
+    }
+    for (final step in steps) {
+      detailed.write(step.endsWith('.') ? '$step ' : '$step. ');
+    }
+    if (info != null && info.prevention.isNotEmpty) {
+      detailed.write('${info.prevention.join('. ')}.');
+    }
+
+    return DiagnosisExplanation(
+      plainText: _normalize(plain.toString()),
+      detailedText: _normalize(detailed.toString()),
       langCode: langCode,
     );
   }

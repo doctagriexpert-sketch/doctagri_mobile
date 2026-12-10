@@ -3,6 +3,15 @@ import 'package:hive/hive.dart';
 
 part 'diagnosis_result.g.dart';
 
+/// Classe de rejet entraînée dans le modèle embarqué : le modèle la choisit
+/// quand la photo ne montre ni une tomate ni un maïs.
+///
+/// Ce n'est pas une maladie. Un résultat portant ce label est un REFUS de
+/// diagnostiquer : aucun nom de maladie, aucun traitement, aucune confiance
+/// présentée comme une fiabilité. Voir ML-02 et UI-02 dans
+/// `docs/technical-debt.md`.
+const String kRejectionModelLabel = 'Autre___hors_perimetre';
+
 @HiveType(typeId: 0)
 class DiagnosisResult extends Equatable {
   @HiveField(0)
@@ -64,6 +73,11 @@ class DiagnosisResult extends Equatable {
     this.rawModelLabel,
     this.pendingSync = false,
   }) : timestamp = timestamp ?? DateTime.now();
+
+  /// Le modèle a refusé de se prononcer : la photo ne relève ni de la tomate
+  /// ni du maïs. Dérivé de [rawModelLabel], déjà persisté : les diagnostics
+  /// enregistrés avant l'arrivée de la classe de rejet restent lisibles.
+  bool get isOutOfScope => rawModelLabel == kRejectionModelLabel;
 
   DiagnosisResult copyWith({
     String? label,

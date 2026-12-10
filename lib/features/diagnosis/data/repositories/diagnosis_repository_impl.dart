@@ -77,6 +77,22 @@ bool shouldRequestValidation({
     margin < kAmbiguityMargin ||
     entropy > kMaxEntropyForConfidentDiagnosis;
 
+/// Validation demandée pour une sortie du modèle : jamais pour un refus
+/// ([kRejectionModelLabel]), qui n'a pas de diagnostic à faire confirmer ;
+/// sinon la règle de [shouldRequestValidation].
+bool requestsValidationFor({
+  required String rawLabel,
+  required double confidence,
+  required double margin,
+  double entropy = 0.0,
+}) =>
+    rawLabel != kRejectionModelLabel &&
+    shouldRequestValidation(
+      confidence: confidence,
+      margin: margin,
+      entropy: entropy,
+    );
+
 /// Heuristique : la sortie brute d'un modèle ressemble-t-elle à une
 /// distribution de probabilités (toutes valeurs ≥ ~0 et somme ≈ 1) plutôt
 /// qu'à des logits ?
@@ -198,10 +214,10 @@ class DiagnosisRepositoryImpl implements DiagnosisRepository {
       // Ce que l'ecran affiche est ce que le modele a repondu, sans
       // arbitrage intermediaire.
       //
-      // Le rejet des plantes hors perimetre n'est donc PAS traite ici : il
-      // appartient au modele, via une classe dediee. Tant que le modele
-      // n'en a pas, il repondra tomate ou mais sur n'importe quelle plante
-      // (cf. ML-02 dans docs/technical-debt.md).
+      // Le rejet des plantes hors perimetre n'est donc PAS decide ici : il
+      // appartient au modele, via sa classe [kRejectionModelLabel]. Ce code
+      // ne fait que la reconnaitre pour la presenter comme un refus, jamais
+      // comme une maladie (cf. ML-02 et UI-02 dans docs/technical-debt.md).
       final loaded = modelManager.active;
       if (loaded == null) {
         return const Left(ModelFailure('Aucun modele charge.'));
@@ -221,17 +237,40 @@ class DiagnosisRepositoryImpl implements DiagnosisRepository {
 
       final rawLabel = output.topLabel;
       final confidence = output.topConfidence;
+      final isRejection = rawLabel == kRejectionModelLabel;
 
       // Signal d'incertitude unique. Il ne remplace jamais le diagnostic :
       // il demande une confirmation humaine. Le resultat reste celui du
-      // modele.
-      final needsValidation = shouldRequestValidation(
+      // modele. Un refus n'a pas de diagnostic a faire confirmer.
+      final needsValidation = requestsValidationFor(
+        rawLabel: rawLabel,
         confidence: confidence,
         margin: output.margin,
         entropy: output.entropy,
       );
 
       final info = knowledgeRepository.getDiseaseByLabel(rawLabel);
+      if (isRejection && info == null) {
+        // Fiche absente : le refus reste un refus, jamais un libelle brut
+        // presente comme une maladie.
+        return Right(
+          DiagnosisResult(
+            label: 'Culture non reconnue',
+            confidence: confidence,
+            imagePath: imagePath,
+            treatmentAdvice:
+                "Aucun traitement proposé : aucune maladie n'a été "
+                'identifiée. Si la plante est une tomate ou un maïs, '
+                'reprenez la photo sur une feuille seule et bien éclairée.',
+            diseaseName: 'Culture non reconnue',
+            diseaseDescription:
+                'DoctAgri ne reconnaît ni une tomate ni un maïs sur cette '
+                'photo et ne se prononce pas.',
+            severity: 'aucune',
+            rawModelLabel: rawLabel,
+          ),
+        );
+      }
       if (info != null) {
         return Right(
           DiagnosisResult(

@@ -221,6 +221,22 @@ class SuccessState extends StatelessWidget {
         result.diseaseDescription ??
         '';
 
+    // Refus du modèle : un écran à part. Le parcours « maladie » afficherait
+    // une confiance, « Correspondance forte », une section Traitements et
+    // l'envoi à l'expert d'une « maladie détectée » — un refus présenté
+    // comme un diagnostic (UI-02).
+    if (result.isOutOfScope) {
+      return OutOfScopeResult(
+        result: result,
+        diseaseInfo: diseaseInfo,
+        explanation: explanation,
+        title: localizedName,
+        description: localizedDescription,
+        onRetakePhoto: onRetakePhoto,
+        onReset: onReset,
+      );
+    }
+
     return Column(
       children: [
         DiagnosisCard(
@@ -326,6 +342,156 @@ class SuccessState extends StatelessWidget {
                 style: TextStyle(color: AppColors.primary, fontSize: 16),
               ),
             ],
+          ),
+        ),
+        Gaps.v21,
+      ],
+    );
+  }
+}
+
+/// Écran d'un refus du modèle (classe [kRejectionModelLabel]).
+///
+/// Ce qu'il montre : que DoctAgri ne se prononce pas, pourquoi, comment
+/// reprendre la photo si c'est bien une tomate ou un maïs, et vers qui se
+/// tourner pour une autre culture. Ce qu'il ne montre jamais : un pourcentage
+/// de confiance, un nom de maladie, un traitement, un produit.
+class OutOfScopeResult extends StatelessWidget {
+  final DiagnosisResult result;
+  final DiseaseInfo? diseaseInfo;
+  final DiagnosisExplanation? explanation;
+  final String title;
+  final String description;
+  final VoidCallback onRetakePhoto;
+  final VoidCallback onReset;
+
+  const OutOfScopeResult({
+    super.key,
+    required this.result,
+    this.diseaseInfo,
+    this.explanation,
+    required this.title,
+    required this.description,
+    required this.onRetakePhoto,
+    required this.onReset,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final steps = diseaseInfo != null && diseaseInfo!.treatments.isNotEmpty
+        ? diseaseInfo!.treatments.first.steps
+        : const <String>[];
+    final tips = diseaseInfo?.prevention ?? const <String>[];
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          key: const Key('out-of-scope-card'),
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: AppColors.primary.withAlpha(18),
+            borderRadius: AppRadius.medium,
+            border: Border.all(
+              color: AppColors.primary.withAlpha(90),
+              width: 1.5,
+            ),
+          ),
+          child: Row(
+            children: [
+              const Icon(
+                Icons.help_outline,
+                color: AppColors.primary,
+                size: 36,
+              ),
+              Gaps.h14,
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'AUCUN DIAGNOSTIC',
+                      style: TextStyle(
+                        color: AppColors.bark.withAlpha(150),
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        letterSpacing: 0.5,
+                      ),
+                    ),
+                    Text(
+                      title,
+                      style: const TextStyle(
+                        color: AppColors.primary,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    Gaps.v5,
+                    Text(
+                      'DoctAgri diagnostique seulement la tomate et le maïs.',
+                      style: TextStyle(
+                        color: AppColors.bark.withAlpha(170),
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        Gaps.v14,
+        if (explanation != null) ...[
+          PlainExplanationCard(explanation: explanation!),
+          Gaps.v11,
+        ],
+        VoiceControls(
+          result: result,
+          diseaseInfo: diseaseInfo,
+          explanation: explanation,
+        ),
+        Gaps.v21,
+        if (description.isNotEmpty) ...[
+          DescriptionCard(description: description),
+          Gaps.v21,
+        ],
+        if (steps.isNotEmpty) ...[
+          SectionHeader(title: 'Que faire ?', icon: Icons.lightbulb_outline),
+          Gaps.v11,
+          PreventionCard(prevention: steps),
+          Gaps.v21,
+        ],
+        if (tips.isNotEmpty) ...[
+          SectionHeader(
+            title: 'Pour une photo réussie',
+            icon: Icons.photo_camera,
+          ),
+          Gaps.v11,
+          PreventionCard(prevention: tips),
+          Gaps.v21,
+        ],
+        ElevatedButton.icon(
+          onPressed: onRetakePhoto,
+          icon: const Icon(Icons.camera_alt),
+          label: const Text('Reprendre une photo'),
+          style: ElevatedButton.styleFrom(
+            backgroundColor: AppColors.primary,
+            foregroundColor: Colors.white,
+            padding: const EdgeInsets.symmetric(vertical: 14),
+            shape: RoundedRectangleBorder(borderRadius: AppRadius.large),
+          ),
+        ),
+        Gaps.v11,
+        OutlinedButton(
+          onPressed: onReset,
+          style: OutlinedButton.styleFrom(
+            side: const BorderSide(color: AppColors.primary, width: 1.5),
+            padding: const EdgeInsets.symmetric(vertical: 14),
+            shape: RoundedRectangleBorder(borderRadius: AppRadius.large),
+          ),
+          child: Text(
+            "Retour à l'accueil",
+            style: TextStyle(color: AppColors.primary, fontSize: 16),
           ),
         ),
         Gaps.v21,
