@@ -49,8 +49,9 @@ de l'utilisateur.
   l'application l'affiche comme un refus (« Culture non reconnue »), jamais
   comme une maladie. Mais il ne refuse bien que ce qui ressemble à ses
   exemples : 12,8 % de faux diagnostics sur des cultures de laboratoire jamais
-  vues, rien de mesuré sur les photos du Togo, et une image sans feuille reçoit
-  encore une maladie (ML-02, ML-05, ML-06 dans `docs/technical-debt.md`). Aucun
+  vues, mais **60 % sur les photos du Togo hors périmètre** (manioc : 11 sur
+  15, mesure du 10 décembre 2026), et une image sans feuille reçoit encore une
+  maladie (ML-02, ML-05, ML-06 dans `docs/technical-debt.md`). Aucun
   seuil de confiance, de marge ou d'entropie ne corrige cela. Ne pas proposer
   un réglage de seuil comme réponse au défaut hors-domaine, et ne pas
   réintroduire un détecteur de culture, une fusion multi-modèles ou un rejet

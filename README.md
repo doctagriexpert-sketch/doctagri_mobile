@@ -35,7 +35,7 @@ DoctAgri réunit le diagnostic phytosanitaire mobile hors-ligne sur smartphone e
 ## 📱 Application Mobile DoctAgri
 
 Application mobile Flutter distribuée par APK pour le diagnostic de maladies des cultures par vision artificielle embarquée :
-* **Inférence locale sans connexion** : un modèle TensorFlow Lite embarqué (`assets/models/tomate_mais/`, 14 classes tomate et maïs plus une classe de rejet, float32, 6,1 Mo) exécuté directement sur l'appareil, voir [démarche de modélisation](ml/README.md#démarche-de-modélisation--deux-modèles-un-seul-embarqué). Le périmètre est **la tomate et le maïs uniquement** : sur une autre plante, le modèle peut répondre « Culture non reconnue » au lieu d'inventer une maladie, mais ce refus est partiel et n'a pas encore été mesuré sur les photos du Togo (`docs/technical-debt.md`, ML-02, ML-05, ML-06).
+* **Inférence locale sans connexion** : un modèle TensorFlow Lite embarqué (`assets/models/tomate_mais/`, 14 classes tomate et maïs plus une classe de rejet, float32, 6,1 Mo) exécuté directement sur l'appareil, voir [démarche de modélisation](ml/README.md#démarche-de-modélisation--deux-modèles-un-seul-embarqué). Le périmètre est **la tomate et le maïs uniquement** : sur une autre plante, le modèle peut répondre « Culture non reconnue » au lieu d'inventer une maladie, mais ce refus est partiel : sur les photos du Togo, il ne refuse que 40 % des autres plantes et 4 maniocs sur 15 (`docs/technical-debt.md`, ML-02, ML-05, ML-06).
 * **Résilience réseau** : Fonctionnement complet hors ligne (historique local Hive, photos, fiches de traitement).
 * **Inclusion rurale** : Synthèse vocale et alertes SMS/audio en langues locales (Français, Éwé, Kabyè).
 

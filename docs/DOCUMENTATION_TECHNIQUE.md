@@ -223,8 +223,9 @@ septoriose, acariens, tache cible, TYLCV, mosaïque, sain.
 > l'application affiche un refus — « Culture non reconnue », sans confiance,
 > sans traitement, sans demande de validation (`DiagnosisResult.isOutOfScope`,
 > `OutOfScopeResult`). Sur des cultures de laboratoire jamais vues, le faux
-> diagnostic passe de 0,885 à 0,128. Ce refus reste partiel : il n'a pas été
-> mesuré sur les photos du Togo (ML-02), il ne couvre que ce qui ressemble aux
+> diagnostic passe de 0,885 à 0,128. Ce refus reste partiel : sur les photos
+> du Togo hors périmètre, il n'en refuse que 40 %, et le manioc 4 fois sur 15
+> (mesure du 10 décembre 2026, ML-02) ; il ne couvre que ce qui ressemble aux
 > exemples de la classe (ML-05), et une image sans feuille reçoit encore
 > « Mildiou de la tomate » (ML-06). La correction passe par les données de la
 > classe de rejet, pas par un seuil. Il n'existe plus de classe
@@ -1235,7 +1236,7 @@ La `HomePage` affiche une barre de progression pendant le chargement ML et se me
 | TTS Éwé/Kabyè non natif | Prononciation approximative | Translittération automatique des caractères spéciaux + locale `fr-TG` |
 | `injection_container.config.dart` régénéré manuellement | Risque de désynchro DI | Toujours exécuter `build_runner` après modification d'une classe `@injectable` |
 | STT Éwé/Kabyè non disponible | Saisie vocale en français seulement | Locale `fr_TG` utilisée pour les deux langues locales |
-| Refus hors périmètre partiel | La classe de rejet ramène le faux diagnostic sur des cultures de laboratoire jamais vues de 0,885 à 0,128. Non mesuré sur les photos du Togo ; une image sans feuille reçoit encore une maladie. | Enrichir la classe de rejet (graminées, solanacées locales, photos sans feuille), mesurer avec `13_evaluer_terrain.py`, puis essai au champ (`docs/technical-debt.md`, ML-02, ML-05, ML-06) |
+| Refus hors périmètre partiel | La classe de rejet ramène le faux diagnostic sur des cultures de laboratoire jamais vues de 0,885 à 0,128. Sur les photos du Togo, seulement 40 % de refus (manioc : 4 sur 15) ; une image sans feuille reçoit encore une maladie. | Enrichir la classe de rejet (graminées, solanacées locales, photos sans feuille), mesurer avec `13_evaluer_terrain.py`, puis essai au champ (`docs/technical-debt.md`, ML-02, ML-05, ML-06) |
 | Exactitude de 96,8 % mesurée en laboratoire | PlantVillage a un fond uniforme ; le modèle retrouve la classe dans 68 % des cas en ne regardant que les bords de l'image (`devine_avec_les_bords_seuls = 0,676`) | Corpus terrain étiqueté, puis mesure par culture. `resultats_togo` vaut `null` à ce jour |
 | Traductions locales non vérifiées par des natifs | Qualité variable des explications vocales | Revue natif requise avant production |
 | Python 3.12 requis pour TensorFlow | Pipeline ML ne fonctionne pas sur Python 3.14+ | Utiliser explicitement `py -3.12` sur Windows |

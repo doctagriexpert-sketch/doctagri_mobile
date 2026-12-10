@@ -163,6 +163,29 @@ triazole/strobilurine. Aucun essai sur manioc n'a donné de résultat correct.
   photos du Togo (`13_evaluer_terrain.py`), puis l'essai au champ sur manioc
   avec cet APK.
 
+  **Mesure terrain, 10 décembre 2026** (`13_evaluer_terrain.py` sur le poste
+  du porteur de projet, modèle `9855aca2`, aucune photo du Togo vue à
+  l'entraînement, 79 photos mesurées, 15 ambiguës écartées) :
+
+  | Groupe | Photos | Refusées | Faux diagnostic |
+  |---|---|---|---|
+  | Manioc (critère ML-02) | 15 | **4** (11 % à 52 %) | 11, dont 7 « Helminthosporiose du maïs » |
+  | Laitue | 29 | 15 | 14, dont 10 « Mildiou de la tomate » |
+  | Oignon | 7 | 3 | 4 |
+  | Sans plante | 5 | 1 | 4 |
+  | Autres (basilic, amarante, niébé, gombo, mélanges…) | 19 | 7 | 12 |
+  | **Total hors périmètre** | **75** | **30 (40 %, 30 % à 51 %)** | **45** |
+  | Maïs (dans le périmètre) | 4 | — | 1 bonne culture, 2 mauvaises, 1 abstention |
+
+  Le refus appris sur des feuilles de laboratoire **ne se transpose pas au
+  champ** : 87 % de refus sur des cultures PlantVillage jamais vues, 40 % sur
+  les photos du Togo. Le faux diagnostic de l'essai terrain d'origine — manioc
+  lu comme helminthosporiose du maïs — se reproduit 7 fois sur 15. Aucune
+  photo de tomate de terrain n'existe dans le corpus, et les 4 photos de maïs
+  ne disent rien de fiable sur le diagnostic dans le périmètre au champ, sinon
+  qu'il est mauvais sur ces 4. Ce modèle ne satisfait pas ML-02 ; il n'est pas
+  à distribuer comme une correction du manioc.
+
   Réserve connue sur la méthode : les photos de terrain de la classe de
   rejet sont environ 80 contre 2 400 photos de laboratoire. Elles sont
   suréchantillonnées à l'entraînement pour peser 25 % de la classe, faute de
@@ -417,7 +440,9 @@ ci-dessous.
   manioc.
 
 - **ML-06 (P1 avant d'embarquer, non résolue)** : une image sans feuille
-  reçoit un diagnostic confiant. Mesure du 9 décembre 2026 sur des images
+  reçoit un diagnostic confiant. Confirmé sur de vraies photos le
+  10 décembre 2026 : 4 des 5 photos de terrain sans plante reçoivent une
+  maladie (voir la mesure terrain sous ML-02). Mesure du 9 décembre 2026 sur des images
   synthétiques unies (gris, blanc, noir, vert, brun terre) : « Mildiou de la
   tomate » à 70-98 % avec le modèle `9855aca2`, et 87-100 % avec le modèle
   embarqué ; les trois seuils de l'application sont au vert dans tous les cas,

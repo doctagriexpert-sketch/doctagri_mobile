@@ -123,7 +123,7 @@ valeurs ailleurs — les lire dans le fichier.
 | Exactitude sur le test PlantVillage | 97,1 % (2 559 photos) |
 | Diagnostic sur d'autres cultures | **0,128** — contre 0,885 pour le modèle précédent ; objectif < 0,10 non atteint |
 | Devine avec les bords seuls | 0,663 |
-| Manioc et photos du Togo | **non mesurés** : aucune photo du Togo n'a servi à cet entraînement |
+| Photos du Togo hors périmètre | **40 % refusées seulement** (30 sur 75) ; manioc 4 sur 15 — mesure du 10 décembre 2026, `13_evaluer_terrain.py` |
 
 Les deux dernières lignes sont les plus importantes à lire : l'exactitude de
 96,8 % est mesurée sur des photos de laboratoire à fond uniforme, et le modèle
