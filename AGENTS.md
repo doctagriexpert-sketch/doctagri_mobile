@@ -37,20 +37,26 @@ de l'utilisateur.
   historique SQL, pas l'application React courante.
 - `packages/` est une modularisation amorcée, pas une architecture déjà migrée.
 - Les migrations `supabase/` et `dashboard/supabase/` ne sont pas interchangeables.
-- **Un seul modèle est embarqué** : `assets/models/tomate_mais/`, 14 classes
-  tomate et maïs, entrée **float32 normalisée ImageNet**. Ne pas supposer de
+- **Un seul modèle est embarqué** : `assets/models/tomate_mais/`, 15 classes
+  — 14 de tomate et de maïs, plus la classe de rejet `Autre___hors_perimetre` —,
+  entrée **float32 normalisée ImageNet**. Ne pas supposer de
   l'uint8 brut : le prétraitement se lit dans le modèle et dans
   `assets/models/tomate_mais/config.json`, qui est la source de vérité. Sa
   sortie inclut déjà un softmax : ne pas lui en appliquer un second. Voir
   `ml/README.md`.
-- **Ce modèle est à monde fermé.** Sur une plante hors tomate et maïs il
-  annonce quand même une de ses 14 classes, avec une confiance élevée : une
-  feuille de manioc ressort en maladie du maïs. Aucun seuil de confiance, de
-  marge ou d'entropie ne corrige cela. Ne pas proposer un réglage de seuil
-  comme réponse au défaut hors-domaine, et ne pas réintroduire un détecteur de
-  culture, une fusion multi-modèles ou un rejet « background » : ils ont été
-  retirés le 8 décembre 2026 parce qu'ils arbitraient un résultat sans pouvoir
-  corriger le défaut. Voir ML-02 dans `docs/technical-debt.md`.
+- **Le refus appartient au modèle, et il est partiel.** Depuis le
+  10 décembre 2026 le modèle embarqué peut répondre `Autre___hors_perimetre` :
+  l'application l'affiche comme un refus (« Culture non reconnue »), jamais
+  comme une maladie. Mais il ne refuse bien que ce qui ressemble à ses
+  exemples : 12,8 % de faux diagnostics sur des cultures de laboratoire jamais
+  vues, rien de mesuré sur les photos du Togo, et une image sans feuille reçoit
+  encore une maladie (ML-02, ML-05, ML-06 dans `docs/technical-debt.md`). Aucun
+  seuil de confiance, de marge ou d'entropie ne corrige cela. Ne pas proposer
+  un réglage de seuil comme réponse au défaut hors-domaine, et ne pas
+  réintroduire un détecteur de culture, une fusion multi-modèles ou un rejet
+  « background » : ils ont été retirés le 8 décembre 2026 parce qu'ils
+  arbitraient un résultat sans pouvoir corriger le défaut. La correction passe
+  par les données de la classe de rejet.
 - Les variables Flutter sont injectées à la compilation ; `.env` seul ne suffit pas.
 
 ## Vérifier et rendre compte

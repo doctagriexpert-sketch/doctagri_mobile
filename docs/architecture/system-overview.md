@@ -23,7 +23,8 @@ lib/features/diagnosis/ sépare data/domain/presentation. Les autres fonctionnal
 couvrent caméra, conseils, météo et commandes.
 
 Un seul modèle est exécuté localement : `assets/models/tomate_mais/`,
-14 classes tomate et maïs, entrée float32 normalisée ImageNet. Prétraitement
+14 classes tomate et maïs plus la classe de rejet `Autre___hors_perimetre`,
+entrée float32 normalisée ImageNet. Prétraitement
 selon type et dimensions du tenseur lus dans le modèle, déquantification si
 nécessaire, traitement des probabilités, puis un signal d'incertitude
 (confiance, marge, entropie) qui demande une confirmation humaine sans
@@ -32,9 +33,10 @@ probabiliste.
 
 Le modèle manioc et la fusion multi-modèles ont été retirés, ainsi que le
 filtrage de culture et le rejet « fond sans feuille » : ils arbitraient un
-résultat sans pouvoir corriger le défaut réel. Ce défaut subsiste : le modèle
-est à monde fermé, donc il répond tomate ou maïs sur n'importe quelle plante
-(`../technical-debt.md`, ML-02).
+résultat sans pouvoir corriger le défaut réel. Le refus appartient au modèle :
+quand sa classe de rejet sort en tête, l'écran affiche « Culture non reconnue »
+sans confiance ni traitement. Ce refus reste partiel (`../technical-debt.md`,
+ML-02, ML-05, ML-06).
 
 La synchronisation exige actuellement une session ; son contrat diffère du SQL
 versionné. Une demande experte locale ne prouve pas sa réception par le dashboard.

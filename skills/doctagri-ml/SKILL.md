@@ -9,8 +9,8 @@ Lire `ml/README.md`, `assets/models/tomate_mais/config.json`, `lib/core/ml/`,
 `lib/features/diagnosis/data/repositories/diagnosis_repository_impl.dart` et
 `ml/pipeline/app_inference.py` avant de modifier les transformations.
 
-- **Un seul modèle est embarqué** : `assets/models/tomate_mais/`, 14 classes
-  tomate et maïs. Il n'y a plus de modèle manioc, plus de modèle à 39 classes,
+- **Un seul modèle est embarqué** : `assets/models/tomate_mais/`, 15 classes :
+  14 de tomate et de maïs, plus la classe de rejet `Autre___hors_perimetre`. Il n'y a plus de modèle manioc, plus de modèle à 39 classes,
   plus de registre, plus de fusion multi-modèles, plus de détecteur de culture
   et plus de rejet « fond sans feuille ». Table rase du 8 décembre 2026 :
   `docs/technical-debt.md`, section « Diagnostic hors-domaine ».
@@ -22,13 +22,18 @@ Lire `ml/README.md`, `assets/models/tomate_mais/config.json`, `lib/core/ml/`,
   `temperatureScaleProbabilities`, jamais par un second softmax. Si le modèle
   change, renseigner `outputsProbabilities` ; `looksLikeProbabilities` est le
   filet, pas la règle.
-- **Le modèle est à monde fermé.** Son softmax répartit obligatoirement 100 %
-  entre ses 14 classes : sur une feuille de manioc il annonce une maladie du
-  maïs, avec une confiance élevée. Aucun seuil de confiance, de marge ou
-  d'entropie ne corrige cela — ces trois seuils mesurent l'incertitude À
-  L'INTÉRIEUR du périmètre. La correction est la classe
-  `Autre___hors_perimetre` entraînée dans le modèle (ML-02). Ne pas proposer un
-  réglage de seuil comme réponse au défaut hors-domaine.
+- **Le refus vient de la classe de rejet, et il est partiel.** Quand
+  `Autre___hors_perimetre` sort en tête, c'est un refus : l'application ne
+  montre ni maladie, ni confiance, ni traitement (`DiagnosisResult.isOutOfScope`).
+  Cette classe ne refuse bien que ce qui ressemble à ses exemples (ML-05) ; une
+  image sans feuille reçoit encore une maladie (ML-06). Aucun seuil de
+  confiance, de marge ou d'entropie ne corrige un défaut hors-domaine — ces
+  trois seuils mesurent l'incertitude À L'INTÉRIEUR du périmètre. Ne pas
+  proposer un réglage de seuil : enrichir la classe de rejet, puis mesurer avec
+  `ml/pipeline/13_evaluer_terrain.py`.
+- Avant d'embarquer un modèle, vérifier que chaque classe de `class_names.json`
+  a sa fiche dans `assets/data/diseases_knowledge.json` et que toutes les fiches
+  se chargent (`test/unit/features/diagnosis/rejection_class_test.dart`).
 - Distinguer confiance du modèle et probabilité empirique de justesse. Un seuil
   non calibré doit rester décrit comme tel. `diagnostic_sur_autres_cultures` et
   `devine_avec_les_bords_seuls` du `rapport.md` sont à citer avec l'exactitude,

@@ -7,7 +7,8 @@ faut les distinguer avant de lancer quoi que ce soit.
 
 **Le modèle embarqué aujourd'hui**, `assets/models/tomate_mais/`, est entraîné
 et exporté par `ml/notebooks/doctagri_tomate_mais_notebook.ipynb` dans Google
-Colab : **14 classes, entrée float32 normalisée ImageNet**. Sa source de vérité
+Colab : **15 classes (14 de tomate et de maïs, plus la classe de rejet
+`Autre___hors_perimetre`), entrée float32 normalisée ImageNet**. Sa source de vérité
 est `assets/models/tomate_mais/config.json`. Il ne passe par aucune des étapes
 01 à 06.
 
@@ -116,12 +117,13 @@ valeurs ailleurs — les lire dans le fichier.
 | Forme d'entrée | [1, 224, 224, 3] |
 | Type d'entrée | **float32**, pixels RGB normalisés ImageNet |
 | Sortie | une probabilité par classe, softmax inclus |
-| Classes | 14 (4 maïs, 10 tomate) |
+| Version | `tomate-mais-2026-12-09-9855aca2`, embarquée le 10 décembre 2026 |
+| Classes | 15 (4 maïs, 10 tomate, 1 classe de rejet) |
 | Taille du `.tflite` | 6,1 Mo |
-| Exactitude sur le test PlantVillage | 96,8 % (2 489 photos) |
-| Diagnostic sur d'autres cultures | **0,885** — le défaut ML-02, pas une performance |
-| Devine avec les bords seuls | 0,676 |
-| Résultats Togo | aucun (`resultats_togo: null`) |
+| Exactitude sur le test PlantVillage | 97,1 % (2 559 photos) |
+| Diagnostic sur d'autres cultures | **0,128** — contre 0,885 pour le modèle précédent ; objectif < 0,10 non atteint |
+| Devine avec les bords seuls | 0,663 |
+| Manioc et photos du Togo | **non mesurés** : aucune photo du Togo n'a servi à cet entraînement |
 
 Les deux dernières lignes sont les plus importantes à lire : l'exactitude de
 96,8 % est mesurée sur des photos de laboratoire à fond uniforme, et le modèle
@@ -174,8 +176,10 @@ métadonnées vivent avec lui dans `assets/models/tomate_mais/config.json`
 (résultats de test par classe).
 
 Le découpage exact entraînement / validation / test de cet entraînement est
-conservé dans `ml/models/tomate_mais/repartition.json` : 16 581 chemins
-PlantVillage, 11 606 / 2 486 / 2 489. Ce fichier n'est volontairement PAS dans
+conservé dans `ml/models/tomate_mais/repartition.json` : 17 056 chemins
+PlantVillage, 11 937 / 2 560 / 2 559, classe de rejet comprise. Aucune photo du
+Togo n'y figure : toutes peuvent mesurer ce modèle sans biais avec
+`ml/pipeline/13_evaluer_terrain.py`. Ce fichier n'est volontairement PAS dans
 `assets/` — l'application n'en a aucun besoin et `pubspec.yaml` embarque le
 dossier entier dans l'APK. Réutiliser ce découpage lors d'un réentraînement est
 la seule façon de comparer honnêtement les résultats aux 96,8 % de la baseline :
@@ -252,7 +256,8 @@ Le notebook produit `rapport.md` et `config.json`. Trois chiffres décident :
 
 - **`diagnostic_sur_autres_cultures`** — part des cultures jamais vues sur
   lesquelles le modèle annonce quand même une maladie de tomate ou de maïs.
-  Le modèle actuel est à **0,885**. C'est la mesure qui dit si le défaut est
+  Le modèle sans classe de rejet était à **0,885**, le modèle embarqué le
+  10 décembre 2026 à **0,128**. C'est la mesure qui dit si le défaut est
   corrigé ; en dessous de 0,10 le rejet tient sur ce test.
 - **`rejet_manioc_togo`** — photos de manioc refusées sur celles tombées au
   test. Effectif minuscule, intervalle de confiance très large : une
@@ -282,7 +287,7 @@ entier dans l'APK.
 ## Notebooks d'entraînement & Stockage des poids bruts
 
 ### 1. Notebooks (`ml/notebooks/`)
-- `ml/notebooks/doctagri_tomate_mais_notebook.ipynb` : **notebook du modèle embarqué actuel**. Entraîne et exporte `assets/models/tomate_mais/` (14 classes, float32) et porte la classe de rejet `Autre___hors_perimetre` en préparation. Procédure détaillée plus haut, section « Entraîner la classe de rejet dans Google Colab ».
+- `ml/notebooks/doctagri_tomate_mais_notebook.ipynb` : **notebook du modèle embarqué actuel**. Entraîne et exporte `assets/models/tomate_mais/` (15 classes dont la classe de rejet `Autre___hors_perimetre`, float32). Procédure détaillée plus haut, section « Entraîner la classe de rejet dans Google Colab ».
 - `ml/notebooks/plantvillage_training_colab.ipynb` : notebook historique (MobileNetV2, 38 classes PlantVillage). A servi de baseline d'apprentissage ; son modèle n'est pas embarqué.
 
 ### 2. Poids bruts Keras (`plant_disease_model.keras`)
@@ -299,8 +304,8 @@ entier dans l'APK.
 
 2. **Modèle embarqué (terrain)** :
    - Le déploiement au champ impose un diagnostic **100 % hors-ligne** sur des smartphones d'entrée de gamme, interface en français, éwé et kabyè.
-   - Le modèle retenu est `assets/models/tomate_mais/` : MobileNetV3Large réentraîné sur les 14 classes tomate et maïs de PlantVillage, **float32 normalisé ImageNet**, 6,1 Mo. Il n'est pas quantifié.
-   - **Ce qui est mesuré** : 96,8 % d'exactitude sur 2 489 photos de test PlantVillage. **Ce qui n'est pas mesuré** : le comportement au champ. `resultats_togo` vaut `null` dans `config.json`, et le même rapport donne `diagnostic_sur_autres_cultures = 0,885` et `devine_avec_les_bords_seuls = 0,676`.
+   - Le modèle retenu est `assets/models/tomate_mais/` (`tomate-mais-2026-12-09-9855aca2`) : MobileNetV3Large réentraîné sur les 14 classes tomate et maïs de PlantVillage plus une classe de rejet, **float32 normalisé ImageNet**, 6,1 Mo. Il n'est pas quantifié.
+   - **Ce qui est mesuré** : 97,1 % d'exactitude sur 2 559 photos de test PlantVillage ; faux diagnostic sur des cultures de laboratoire jamais vues 0,128 (contre 0,885 avant la classe de rejet). **Ce qui n'est pas mesuré** : le comportement au champ, le manioc du Togo compris. `resultats_togo` vaut `null`, et `devine_avec_les_bords_seuls = 0,663`.
    - Les gains d'ingénierie annoncés précédemment (« 98,7 % de réduction », « moins de 100 ms sur CPU mobile ») comparaient le `.keras` de laboratoire à un modèle qui n'est plus dans le dépôt. Aucune mesure de latence sur appareil n'est consignée à ce jour.
 
 3. **Comité d'annotation multi-modèles** :

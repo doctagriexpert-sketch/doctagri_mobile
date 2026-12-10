@@ -24,7 +24,9 @@ pas de personne ou d'échéance fictive.
 | ML-04 | P2 | `ModelCatalog.plantVillage` garde l'identifiant `'plantvillage'` en chargeant `tomate_mais`, et trois commentaires de `lib/` décrivent encore deux modèles embarqués | Identifiant et commentaires alignés sur le modèle unique, dans un changement qui touche `lib/` |
 | ML-05 | P1 avant d'embarquer le modèle réentraîné | La classe de rejet doit refuser toute culture hors tomate et maïs, mais elle ne refuse bien que ce qui ressemble à ses exemples : aucune graminée proche du maïs (sorgho, mil, riz) ni solanacée locale (piment, aubergine, gboma) dans le corpus, (le périmètre par libellé exact du script 12 est corrigé par une taxonomie le 9 décembre 2026) | Graminées et solanacées locales photographiées et présentes dans « autre » ; refus mesuré pour chaque groupe dans `rapport.md` ; correspondance de la taxonomie relue sur les libellés réels de `field_labels.csv` |
 | ML-06 | P1 avant d'embarquer | Une image sans feuille (sol, ciel, mur, gris, noir) reçoit « Mildiou de la tomate » à 70-98 % de confiance et serait affichée ; défaut ancien, présent aussi dans le modèle embarqué (87-100 %) | Photos sans feuille prises au champ dans la classe de rejet, et refus mesuré sur elles par `13_evaluer_terrain.py` |
-| UI-02 | P1 avant d'embarquer un modèle à classe de rejet | Quand le modèle répond « Culture non reconnue » à plus de 0,7, l'écran de résultat affiche aussi « Correspondance forte — parmi les maladies de la tomate et du maïs… l'IA ne sait pas reconnaître les autres cultures » : un refus présenté comme un diagnostic, et un texte qui contredit le résultat | `ConfidenceExplanation` et l'historique traitent `Autre___hors_perimetre` comme un refus, dans un changement qui touche `lib/` |
+| UI-02 | Résolue le 10 décembre 2026 | Un refus du modèle (« Culture non reconnue ») s'affichait comme une maladie : confiance, « Correspondance forte », section Traitements, envoi à l'expert d'une « maladie détectée » | Écran de refus dédié, explication vocale sans pourcentage, historique sans confiance ; 14 tests. Voir le détail plus bas |
+| KB-02 | Résolue le 10 décembre 2026 | La fiche `Autre___hors_perimetre` portait `name` au lieu de `method` : son chargement échouait, la base restait marquée non initialisée et la fiche n'était jamais disponible | Clé corrigée ; un test charge toutes les fiches comme l'application |
+| KB-03 | Résolue le 10 décembre 2026 | `scripts/sanitize_diseases_knowledge.py` réécrivait le fichier de connaissances dès son lancement, sans option, en défaisant les sources et 3 fiches du maïs corrigées depuis | Simulation par défaut ; écriture seulement avec `--ecraser-les-fiches-corrigees` |
 | KB-01 | P2 | 31 des 46 fiches de `diseases_knowledge.json` ne correspondent à aucune classe du modèle actif, et sont quand même envoyées à la traduction NLLB au démarrage | Périmètre de `getAllDiseases()` décidé : filtrer la préparation des traductions sur les classes du modèle, ou retirer les fiches orphelines en conservant le contenu sourcé |
 | DATA-04 | P2 | Les fichiers de `data/` relevés comme contenant des références périmées n'ont pas pu être examinés : dossier ignoré par git, absent du clone | Fichiers vérifiés sur le poste du porteur de projet, ou `data/` acté comme artefact de travail hors documentation |
 
@@ -150,6 +152,16 @@ triazole/strobilurine. Aucun essai sur manioc n'a donné de résultat correct.
   tort. C'est la mesure à faire avant de décider d'embarquer ce modèle. Elle
   ne sera plus possible à l'identique après un réentraînement qui utilise
   ces photos : le script écarte alors celles vues à l'entraînement.
+
+  **Embarqué le 10 décembre 2026**, dans la version 1.0.4+5. Raison : sur
+  toutes les mesures disponibles il fait au moins aussi bien que le modèle
+  précédent — même exactitude sur la tomate et le maïs, faux diagnostic sur
+  des cultures jamais vues ramené de 0,885 à 0,128, images sans feuille lues
+  avec une confiance un peu moindre — et son seul mode d'échec nouveau, un
+  vrai maïs ou une vraie tomate refusés, ne fait acheter aucun produit.
+  ML-02 n'est **pas** résolue pour autant : le critère reste la mesure sur les
+  photos du Togo (`13_evaluer_terrain.py`), puis l'essai au champ sur manioc
+  avec cet APK.
 
   Réserve connue sur la méthode : les photos de terrain de la classe de
   rejet sont environ 80 contre 2 400 photos de laboratoire. Elles sont
@@ -421,7 +433,7 @@ ci-dessous.
   `sans-plante`, donc dans la classe de rejet) ; mesurer le refus sur des
   photos sans feuille jamais vues avec `13_evaluer_terrain.py`.
 
-- **UI-02 (P1 avant d'embarquer un modèle à classe de rejet, non résolue)** :
+- **UI-02 (résolue le 10 décembre 2026)** :
   l'application ne connaît pas la classe de rejet ; `lib/` ne mentionne
   nulle part `Autre___hors_perimetre`. Le résultat « Culture non reconnue »
   passe par le même écran qu'une maladie : la fiche de
@@ -433,9 +445,21 @@ ci-dessous.
   le plus à la photo… l'IA ne sait pas reconnaître les autres cultures ». Le
   texte contredit le résultat affiché juste au-dessus. Rien de dangereux —
   aucun produit n'est proposé — mais un refus volontaire présenté comme un
-  diagnostic. Non corrigé : `lib/` est hors du périmètre de ce changement.
-  À vérifier dans le même changement : l'historique, les statistiques et la
-  synchronisation comptent-ils un refus comme un diagnostic de maladie ?
+  diagnostic.
+  Résolution : `DiagnosisResult.isOutOfScope`, dérivé du label brut déjà
+  persisté (aucun changement de schéma Hive), aiguille vers `OutOfScopeResult` :
+  « AUCUN DIAGNOSTIC — Culture non reconnue », explication, lecture vocale,
+  conseils pour reprendre la photo, sans confiance, sans traitement, sans
+  envoi à l'expert. L'explication vocale ne lit ni pourcentage ni « le
+  diagnostic est ». Un refus ne demande pas de validation
+  (`requestsValidationFor`). L'historique affiche « Aucun diagnostic : ni
+  tomate ni maïs » au lieu d'une confiance. 14 tests dans
+  `test/unit/features/diagnosis/rejection_class_test.dart`, dont un qui échoue
+  si la détection du refus est neutralisée (vérifié).
+  Non vérifié : le rendu sur téléphone (aucun test d'écran : le widget dépend
+  des services vocaux) et le tableau de bord, qui reçoit un refus synchronisé
+  avec le libellé « Culture non reconnue » comme n'importe quel diagnostic ;
+  aucune statistique de l'application mobile ne compte les maladies.
 
 - **KB-01 (P2, non résolue)** : `assets/data/diseases_knowledge.json` contient
   46 fiches. 14 correspondent aux classes du modèle actif ; une,

@@ -75,10 +75,17 @@ def intervalle(succes: int, n: int, z: float = 1.96) -> tuple[float, float]:
 
 
 def photos_vues(dossier_modele: Path) -> set[str] | None:
-    """Noms (sans extension) des photos de terrain vues à l'entraînement."""
-    chemin = dossier_modele / "repartition.json"
-    if not chemin.exists():
+    """Noms (sans extension) des photos de terrain vues à l'entraînement.
+
+    `repartition.json` est à côté du modèle dans un export du notebook ; pour
+    le modèle embarqué il est rangé dans `ml/models/<nom>/`, hors de l'APK.
+    """
+    candidats = [dossier_modele / "repartition.json",
+                 ROOT / "ml" / "models" / dossier_modele.name / "repartition.json"]
+    chemin = next((c for c in candidats if c.exists()), None)
+    if chemin is None:
         return None
+    print(f"Découpage d'entraînement lu dans : {chemin}")
     repartition = json.loads(chemin.read_text(encoding="utf-8"))
     vues = set()
     for partie in ("entrainement", "validation"):

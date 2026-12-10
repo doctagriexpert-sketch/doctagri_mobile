@@ -57,7 +57,7 @@
 |---|---|
 | **Offline-first** | Inférence locale TFLite + stockage Hive + file de sync |
 | **Accessibilité rurale** | TTS automatique, interface iconographique, faible consommation réseau |
-| **Périmètre de diagnostic** | Un seul modèle embarqué, 14 classes : tomate et maïs uniquement |
+| **Périmètre de diagnostic** | Un seul modèle embarqué, 15 classes : tomate et maïs, plus une classe de rejet « Culture non reconnue » |
 | **Multilinguisme** | Français (FR), Éwé (EE), Kabyè (KAB) ; traductions Éwé via NLLB-200 |
 | **Extensibilité** | Catalogue de modèles déclaratif, mais un seul modèle est exécuté : voir §4.5 |
 
@@ -160,7 +160,7 @@ doctagri/
 ├── assets/
 │   ├── models/
 │   │   └── tomate_mais/              # Le seul modèle embarqué
-│   │       ├── model.tflite          # 14 classes, 224×224 float32, 6,1 Mo
+│   │       ├── model.tflite          # 15 classes (dont le rejet), 224×224 float32, 6,1 Mo
 │   │       ├── class_names.json      # Labels (JSON array), ordre du modèle
 │   │       ├── config.json           # Source de vérité : version, sha256, entrée, seuils
 │   │       └── rapport.md            # Résultats de test par classe
@@ -212,20 +212,23 @@ septoriose, acariens, tache cible, TYLCV, mosaïque, sain.
 
 > **Le nom du profil ne correspond plus au modèle.** `ModelCatalog.plantVillage`
 > porte encore l'identifiant `'plantvillage'` alors qu'il charge
-> `assets/models/tomate_mais/` (14 classes tomate et maïs). Cet identifiant ne
+> `assets/models/tomate_mais/` (tomate, maïs et classe de rejet). Cet identifiant ne
 > sert qu'aux traces de débogage : il n'est ni persisté dans l'historique Hive
 > ni envoyé à Supabase, donc le renommer n'a pas d'effet sur les données. Écart
 > consigné sous ML-04.
 
-> **Ce que le modèle ne sait pas faire.** Ses 14 classes sont toutes du maïs ou
-> de la tomate, et son softmax répartit obligatoirement 100 % entre elles.
-> Aucune sortie « je ne sais pas » n'existe : sur une feuille de manioc il
-> répond une maladie du maïs, avec une confiance élevée. Son propre rapport
-> d'entraînement mesure `diagnostic_sur_autres_cultures = 0,885`. La correction
-> est une classe `Autre___hors_perimetre` entraînée dans le modèle (ML-02), pas
-> un seuil. Il n'existe plus de classe `Background_without_leaves` ni de rejet
-> « image inutilisable » : la classe était absente du modèle, donc le code qui
-> la cherchait était mort.
+> **Ce que le modèle sait refuser, et ce qu'il ne sait pas.** Depuis le
+> 10 décembre 2026 (`tomate-mais-2026-12-09-9855aca2`), le modèle a une
+> quinzième classe, `Autre___hors_perimetre`. Quand elle sort en tête,
+> l'application affiche un refus — « Culture non reconnue », sans confiance,
+> sans traitement, sans demande de validation (`DiagnosisResult.isOutOfScope`,
+> `OutOfScopeResult`). Sur des cultures de laboratoire jamais vues, le faux
+> diagnostic passe de 0,885 à 0,128. Ce refus reste partiel : il n'a pas été
+> mesuré sur les photos du Togo (ML-02), il ne couvre que ce qui ressemble aux
+> exemples de la classe (ML-05), et une image sans feuille reçoit encore
+> « Mildiou de la tomate » (ML-06). La correction passe par les données de la
+> classe de rejet, pas par un seuil. Il n'existe plus de classe
+> `Background_without_leaves` ni de rejet « image inutilisable » dans le code.
 
 ### 4.2 ModelProfile & ModelCatalog
 
@@ -361,16 +364,18 @@ reprendre le problème de fond :
 `kMaxEntropyForConfidentDiagnosis = 0.6`. Il ne remplace jamais le diagnostic :
 il demande une confirmation humaine.
 
-> Ces trois seuils mesurent l'incertitude **à l'intérieur** des 14 classes. Ils
+> Ces trois seuils mesurent l'incertitude **à l'intérieur** des classes. Ils
 > ne peuvent pas détecter qu'une plante n'en relève pas. Reproduction chiffrée
 > dans ML-02 : à top-1 = 0,77 sur 14 classes, aucun des trois ne déclenche,
-> même dans le cas d'entropie maximale.
+> même dans le cas d'entropie maximale. Un refus (`Autre___hors_perimetre` en
+> tête) ne demande jamais de validation : il n'y a pas de diagnostic à
+> confirmer (`requestsValidationFor`).
 
 **Race condition au démarrage** : si l'utilisateur lance un diagnostic très rapidement après le lancement de l'app (avant que le chargement background des modèles soit terminé), `DiagnosisRepositoryImpl` attend jusqu'à **6 secondes** via une boucle de polling (250 ms × 24 tentatives) avant de retourner une `ModelFailure`. Cela couvre la grande majorité des appareils sans bloquer l'UI.
 
 **Sortie du modèle** : le `.tflite` embarqué inclut sa couche softmax, donc sa
 sortie est déjà une distribution de probabilités. Lui appliquer un second
-softmax écraserait la confiance (99 % tomberait à ~17 % sur 14 classes).
+softmax écraserait la confiance (99 % tomberait à ~17 % sur 14 ou 15 classes).
 `looksLikeProbabilities` détecte le cas et applique
 `temperatureScaleProbabilities` au lieu de `calibratedSoftmax`. Cette détection
 est le filet qui empêche le bug de revenir si un modèle est ajouté sans
@@ -1230,7 +1235,7 @@ La `HomePage` affiche une barre de progression pendant le chargement ML et se me
 | TTS Éwé/Kabyè non natif | Prononciation approximative | Translittération automatique des caractères spéciaux + locale `fr-TG` |
 | `injection_container.config.dart` régénéré manuellement | Risque de désynchro DI | Toujours exécuter `build_runner` après modification d'une classe `@injectable` |
 | STT Éwé/Kabyè non disponible | Saisie vocale en français seulement | Locale `fr_TG` utilisée pour les deux langues locales |
-| Modèle à monde fermé — 14 classes tomate et maïs | Sur toute autre plante, le modèle répond quand même une de ses 14 classes, avec une confiance élevée. Mesuré : `diagnostic_sur_autres_cultures = 0,885`. Le manioc est diagnostiqué en maladie du maïs. | **Non compensé.** Aucun seuil ne corrige un monde fermé. La correction est une classe `Autre___hors_perimetre` entraînée dans le modèle : préparée, pas entraînée (`docs/technical-debt.md`, ML-02) |
+| Refus hors périmètre partiel | La classe de rejet ramène le faux diagnostic sur des cultures de laboratoire jamais vues de 0,885 à 0,128. Non mesuré sur les photos du Togo ; une image sans feuille reçoit encore une maladie. | Enrichir la classe de rejet (graminées, solanacées locales, photos sans feuille), mesurer avec `13_evaluer_terrain.py`, puis essai au champ (`docs/technical-debt.md`, ML-02, ML-05, ML-06) |
 | Exactitude de 96,8 % mesurée en laboratoire | PlantVillage a un fond uniforme ; le modèle retrouve la classe dans 68 % des cas en ne regardant que les bords de l'image (`devine_avec_les_bords_seuls = 0,676`) | Corpus terrain étiqueté, puis mesure par culture. `resultats_togo` vaut `null` à ce jour |
 | Traductions locales non vérifiées par des natifs | Qualité variable des explications vocales | Revue natif requise avant production |
 | Python 3.12 requis pour TensorFlow | Pipeline ML ne fonctionne pas sur Python 3.14+ | Utiliser explicitement `py -3.12` sur Windows |

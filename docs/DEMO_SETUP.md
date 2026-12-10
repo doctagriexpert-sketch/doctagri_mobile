@@ -67,11 +67,13 @@ OPEN_WEATHER_API_KEY=<optional>
   déployer en prod sans gateway réelle.
 - **Vidéos YouTube externes** : les capsules conseils pointent vers des URLs YouTube publiques.
   Nécessite connexion internet ; certaines vidéos peuvent être géo-bloquées.
-- **Modèle TFLite 14 classes, tomate et maïs uniquement** : le modèle déployé
-  (`assets/models/tomate_mais/`) ne connaît que la tomate et le maïs. Sur toute
-  autre plante — manioc en particulier — il répond quand même une de ses
-  14 classes, avec une confiance élevée. Ce n'est pas un réglage de seuil mais
-  un défaut de conception du modèle : voir ML-02 dans
+- **Modèle TFLite, tomate et maïs uniquement** : le modèle déployé
+  (`assets/models/tomate_mais/`) ne diagnostique que la tomate et le maïs. Sur
+  une autre plante il peut répondre « Culture non reconnue », mais ce refus est
+  partiel : il n'a pas été mesuré sur le manioc du Togo, et une photo sans
+  feuille peut encore recevoir une maladie. Pour une démonstration, ne montrer
+  que des feuilles de tomate et de maïs, et présenter tout autre résultat comme
+  non garanti. Voir ML-02, ML-05 et ML-06 dans
   [la dette technique](technical-debt.md). La mention de `labels.txt` et d'un
   modèle à 6 classes dans les versions précédentes de ce fichier concernait
   l'ancien modèle manioc, retiré du dépôt le 8 décembre 2026.
