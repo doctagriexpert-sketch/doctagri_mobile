@@ -48,7 +48,7 @@ if "%JAVA_HOME%"=="" (
     where java >nul 2>nul
     if errorlevel 1 (
         echo [DoctAgri] AVERTISSEMENT : JAVA_HOME n'est pas defini et java.exe est introuvable dans le PATH.
-        echo Veuillez installer un JDK (17 ou 21) ou definir la variable JAVA_HOME.
+        echo Veuillez installer un JDK 17 ou 21, ou definir la variable JAVA_HOME.
     )
 )
 REM Repertoire temporaire sans espace pour eviter les soucis de socket Gradle WEPoll/UDS sous Windows.
@@ -67,7 +67,7 @@ flutter build apk --release ^
 
 if %ERRORLEVEL% EQU 0 (
     echo.
-    echo [DoctAgri] BUILD REUSSI !
+    echo [DoctAgri] BUILD REUSSI.
     echo APK : %~dp0build\app\outputs\flutter-apk\app-release.apk
 ) else (
     echo.
