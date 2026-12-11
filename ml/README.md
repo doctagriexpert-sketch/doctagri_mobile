@@ -243,6 +243,23 @@ selon l'EXIF, réduites à 640 px, arborescence conservée, doublons exacts
 écartés, `manifeste.csv` reliant chaque image à son original. C'est l'archive
 à faire étiqueter par culture avant de l'ajouter à `field_labels.csv`.
 
+### Entraîner sans Colab, sur une machine sans GPU
+
+```
+python ml/pipeline/15_entrainer_local.py --dossier-travail /chemin/travail \
+  --construire-zip-terrain ml/datasets/public_terrain/autre \
+  --zip-terrain /chemin/travail/terrain_hors_perimetre.zip
+```
+
+Exécute les cellules de code du notebook **telles quelles**, dans l'ordre, et
+n'injecte que les réglages passés en arguments (journalisés à côté des valeurs
+du notebook). Il ne remplace pas le notebook : il l'exécute. Garde-fous en plus :
+dossier de travail qui contiendrait `autre_terrain` ou `/manioc/` refusé (toutes
+les photos seraient comptées comme du terrain ou du manioc), extraction périmée
+purgée si l'archive change. Sur 4 CPU, environ 1 h 30 avec les réglages du
+notebook (mesure du 11 décembre 2026). Exige un TensorFlow installé ; le
+`.tflite` dépend alors de cette version de TensorFlow, pas de celle de Colab.
+
 ### 2. Téléverser dans Colab
 
 | Fichier | Chemin attendu dans Colab | Obligatoire |
