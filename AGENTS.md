@@ -58,6 +58,11 @@ de l'utilisateur.
   « background » : ils ont été retirés le 8 décembre 2026 parce qu'ils
   arbitraient un résultat sans pouvoir corriger le défaut. La correction passe
   par les données de la classe de rejet.
+- **L'agriculteur déclare la plante avant la photo** (Tomate, Maïs ou Autre
+  plante), depuis le 11 décembre 2026. Une réponse du modèle d'une autre
+  culture que celle déclarée est un refus. La culture vient de l'agriculteur,
+  pas de la sortie du modèle : ce n'est pas un détecteur de culture, ne pas le
+  retirer à ce titre. Voir `docs/decisions/0002-declaration-de-culture.md`.
 - Les variables Flutter sont injectées à la compilation ; `.env` seul ne suffit pas.
 
 ## Vérifier et rendre compte
