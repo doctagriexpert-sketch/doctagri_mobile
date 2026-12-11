@@ -226,9 +226,9 @@ septoriose, acariens, tache cible, TYLCV, mosaïque, sain.
 > diagnostic passe de 0,885 à 0,112. Le modèle du 10 décembre, appris sur des
 > feuilles de laboratoire seulement, ne refusait que 40 % des photos du Togo
 > hors périmètre ; celui du 11 décembre a appris aussi 7 460 photos de champ
-> publiques et refuse 1 123 photos de champ publiques jamais vues sur 1 125,
-> mais il n'est pas encore mesuré sur les photos du Togo (ML-02). Le refus ne
-> couvre que ce qui ressemble aux
+> publiques : il refuse les 75 photos du Togo hors périmètre, manioc compris,
+> mais aussi les 4 photos de maïs du Togo et 73 % de vraies feuilles de tomate
+> et de maïs (ML-02, ML-07). Le refus ne couvre que ce qui ressemble aux
 > exemples de la classe (ML-05), et une image sans feuille reçoit encore
 > « Mildiou de la tomate » (ML-06). La correction passe par les données de la
 > classe de rejet, pas par un seuil. Il n'existe plus de classe

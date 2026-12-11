@@ -125,7 +125,9 @@ valeurs ailleurs — les lire dans le fichier.
 | Diagnostic sur d'autres cultures | **0,112** — contre 0,128 le 10 décembre et 0,885 sans classe de rejet ; objectif < 0,10 non atteint |
 | Photos de champ publiques jamais vues | 1 123 refusées sur 1 125 ; le modèle du 10 décembre en refuse 34 % (mêmes photos). Sources proches de l'entraînement : score optimiste |
 | Devine avec les bords seuls | 0,699 |
-| Photos du Togo hors périmètre | **non mesuré pour ce modèle** ; le modèle du 10 décembre n'en refusait que 40 % (manioc 4 sur 15) |
+| Photos du Togo hors périmètre | **75 refusées sur 75**, manioc 15 sur 15 (le modèle du 10 décembre : 40 %) |
+| Photos du Togo de maïs | **0 sur 4 diagnostiquées : toutes refusées** |
+| Feuilles de tomate et maïs en conditions réelles (851, PlantDoc) | bonne maladie 10 %, mauvaise maladie 16 %, refus 73 % (10 décembre : 24 %, 51 %, 20 %) — ML-07 |
 
 Les deux dernières lignes sont les plus importantes à lire : l'exactitude de
 96,8 % est mesurée sur des photos de laboratoire à fond uniforme, et le modèle

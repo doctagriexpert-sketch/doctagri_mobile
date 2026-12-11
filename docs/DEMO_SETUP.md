@@ -70,9 +70,10 @@ OPEN_WEATHER_API_KEY=<optional>
 - **Modèle TFLite, tomate et maïs uniquement** : le modèle déployé
   (`assets/models/tomate_mais/`) ne diagnostique que la tomate et le maïs. Sur
   une autre plante il peut répondre « Culture non reconnue », mais ce refus est
-  partiel : il n'est pas encore mesuré sur les photos du Togo (le modèle
-  précédent n'en refusait que 40 %), et une photo sans feuille peut encore
-  recevoir une maladie. Pour une démonstration, ne montrer
+  sûr mais peu utile au champ : il refuse les autres plantes, mais aussi la
+  plupart des vraies feuilles de tomate et de maïs photographiées au champ
+  (ML-07), et une photo sans feuille peut encore recevoir une maladie. Pour une
+  démonstration, utiliser des feuilles détachées, bien éclairées, sur fond uni. Pour une démonstration, ne montrer
   que des feuilles de tomate et de maïs, et présenter tout autre résultat comme
   non garanti. Voir ML-02, ML-05 et ML-06 dans
   [la dette technique](technical-debt.md). Depuis le 11 décembre 2026,

@@ -29,6 +29,7 @@ pas de personne ou d'échéance fictive.
 | KB-02 | Résolue le 10 décembre 2026 | La fiche `Autre___hors_perimetre` portait `name` au lieu de `method` : son chargement échouait, la base restait marquée non initialisée et la fiche n'était jamais disponible | Clé corrigée ; un test charge toutes les fiches comme l'application |
 | KB-03 | Résolue le 10 décembre 2026 | `scripts/sanitize_diseases_knowledge.py` réécrivait le fichier de connaissances dès son lancement, sans option, en défaisant les sources et 3 fiches du maïs corrigées depuis | Simulation par défaut ; écriture seulement avec `--ecraser-les-fiches-corrigees` |
 | LIC-01 | P1 avant diffusion | Le modèle embarqué a appris 7 460 photos iNaturalist sous CC-BY et CC-BY-SA : l'attribution est versionnée (`ml/models/tomate_mais/attribution_photos_terrain.csv`) mais l'application ne la montre nulle part, et l'effet du partage à l'identique (CC-BY-SA, 990 photos) sur un modèle distribué n'a pas été examiné | Attribution accessible depuis l'écran « À propos » (avec la citation PlantVillage), et décision écrite sur CC-BY-SA, ou réentraînement sans ces 990 photos |
+| ML-07 | P1 | Le diagnostic à l'intérieur de la tomate et du maïs ne tient pas hors du laboratoire : sur 851 feuilles en conditions réelles, le modèle du 10 décembre affiche une mauvaise maladie pour 51 % d'entre elles, celui du 11 décembre en refuse 73 % et se trompe encore sur 16 % | Photos de champ de tomate et de maïs du Togo, maladie étiquetée par un agronome, dans l'entraînement des 14 classes ; mesure sur des photos de champ réservées |
 | KB-01 | P2 | 31 des 46 fiches de `diseases_knowledge.json` ne correspondent à aucune classe du modèle actif, et sont quand même envoyées à la traduction NLLB au démarrage | Périmètre de `getAllDiseases()` décidé : filtrer la préparation des traductions sur les classes du modèle, ou retirer les fiches orphelines en conservant le contenu sourcé |
 | DATA-04 | P2 | Les fichiers de `data/` relevés comme contenant des références périmées n'ont pas pu être examinés : dossier ignoré par git, absent du clone | Fichiers vérifiés sur le poste du porteur de projet, ou `data/` acté comme artefact de travail hors documentation |
 
@@ -227,6 +228,32 @@ triazole/strobilurine. Aucun essai sur manioc n'a donné de résultat correct.
 
   ML-02 reste ouverte : critère inchangé, mesure sur les photos du Togo avec
   `13_evaluer_terrain.py`, puis essai au champ.
+
+  **Mesure terrain du modèle du 11 décembre 2026** (`13_evaluer_terrain.py`
+  sur le poste du porteur de projet, mêmes 79 photos du Togo, jamais vues) :
+  **75 photos hors périmètre refusées sur 75**, dont les 15 de manioc
+  (intervalle à 95 % : 80 % à 100 %) et les 5 sans plante. Mais les **4 photos
+  de maïs sont refusées aussi** : aucune n'est diagnostiquée.
+
+  **Feuilles de tomate et de maïs en conditions réelles**, même jour : 851
+  photos PlantDoc (web, étiquettes de maladie bruitées, jamais vues par aucun
+  des modèles), plante déclarée juste, règles de l'application :
+
+  | Issue | 10 décembre | 11 décembre (embarqué) | 11 décembre + iCassava |
+  |---|---|---|---|
+  | Bonne maladie | 24 % | 10 % | 9 % |
+  | **Mauvaise maladie affichée** | **51 %** | **16 %** | **15 %** |
+  | Abstention | 5 % | 2 % | 2 % |
+  | Refus | 20 % | 73 % | 74 % |
+
+  Le modèle du 11 décembre a appris que « photo de champ » signifie « autre
+  plante » : toutes ses photos de champ étaient dans la classe de rejet,
+  toutes ses photos de tomate et de maïs venaient du laboratoire. Il ne donne
+  presque plus de faux diagnostic hors périmètre, mais il refuse la plupart
+  des vraies feuilles de tomate (84 %) et un tiers de celles de maïs. Le
+  modèle iCassava ne fait pas mieux : il n'est pas retenu, et la question de
+  sa licence ne se pose plus. Voir ML-07 pour le défaut de fond que ces
+  chiffres révèlent.
 
   Réserve connue sur la méthode : les photos de terrain de la classe de
   rejet sont environ 80 contre 2 400 photos de laboratoire. Elles sont
@@ -562,6 +589,25 @@ ci-dessous.
   n'existent qu'en français. Non vérifié : rendu sur téléphone, lisibilité des
   emojis sur les appareils du terrain, compréhension du choix par des
   agriculteurs peu lettrés. ML-02 reste non résolue.
+
+- **ML-07 (P1, non résolue)** : les 14 classes de tomate et de maïs n'ont
+  été apprises que sur PlantVillage, des feuilles détachées sur fond uni. Sur
+  des feuilles photographiées en conditions réelles, le modèle du 10 décembre
+  affiche la mauvaise maladie une fois sur deux (51 % de 851 photos PlantDoc,
+  mesure du 11 décembre 2026), avec traitement. C'est la source de faux
+  diagnostics qui reste quand la culture est la bonne ; ni la classe de rejet
+  ni la déclaration de culture n'y répondent. Le modèle embarqué le
+  11 décembre la réduit à 16 % en refusant la plupart de ces photos (73 %) :
+  plus sûr, mais il ne diagnostique presque plus au champ (10 % de bonnes
+  maladies, 0 maïs sur 4 au Togo). Réserves : PlantDoc vient du web, ses
+  étiquettes sont bruitées et une partie des photos sont des images de
+  banques d'images ; les pourcentages sont indicatifs, l'écart entre les
+  modèles ne l'est pas.
+  Résolution : des photos de champ de tomate et de maïs, prises au Togo,
+  maladie étiquetée par un agronome — même quelques dizaines par maladie —,
+  ajoutées aux 14 classes à l'entraînement, et une part réservée pour la
+  mesure. PlantDoc pourrait servir d'appoint pour l'entraînement si sa
+  licence le permet (aspiré sur le web : à vérifier image par image).
 
 - **KB-01 (P2, non résolue)** : `assets/data/diseases_knowledge.json` contient
   46 fiches. 14 correspondent aux classes du modèle actif ; une,
