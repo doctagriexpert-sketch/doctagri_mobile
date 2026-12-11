@@ -5,6 +5,7 @@ import '../../features/home/presentation/pages/home_page.dart';
 import '../../features/camera/presentation/pages/camera_page.dart';
 import '../../features/diagnosis/presentation/pages/result_page.dart';
 import '../../features/diagnosis/presentation/pages/history_page.dart';
+import '../../features/diagnosis/domain/entities/crop_declaration.dart';
 import '../../features/diagnosis/domain/entities/disease_info.dart';
 import '../../features/advice/presentation/pages/crop_advice_list_page.dart';
 import '../../features/advice/presentation/pages/crop_detail_page.dart';
@@ -56,13 +57,15 @@ class AppRouter {
         path: '/result',
         parentNavigatorKey: _rootNavigatorKey,
         builder: (context, state) {
-          final imagePath = state.extra as String?;
-          if (imagePath == null) {
+          // Toujours une plante déclarée : sans elle, la concordance entre
+          // la culture et le résultat du modèle ne serait pas vérifiée.
+          final request = state.extra;
+          if (request is! DiagnosisRequest) {
             return const Scaffold(
               body: Center(child: Text('Image non trouvée')),
             );
           }
-          return ResultPage(imagePath: imagePath);
+          return ResultPage(request: request);
         },
       ),
 

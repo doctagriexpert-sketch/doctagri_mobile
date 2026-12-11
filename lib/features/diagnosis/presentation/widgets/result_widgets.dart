@@ -9,6 +9,7 @@ import '../../../../core/constants/radius.dart';
 import '../../../../core/constants/typography.dart';
 import '../../../../core/services/language_service.dart';
 import '../../../../core/services/voice_service.dart';
+import '../../domain/entities/crop_declaration.dart';
 import '../../domain/entities/diagnosis_explanation.dart';
 import '../../domain/entities/diagnosis_result.dart';
 import '../../domain/entities/disease_info.dart';
@@ -221,17 +222,26 @@ class SuccessState extends StatelessWidget {
         result.diseaseDescription ??
         '';
 
-    // Refus du modèle : un écran à part. Le parcours « maladie » afficherait
-    // une confiance, « Correspondance forte », une section Traitements et
+    // Refus : un écran à part. Le parcours « maladie » afficherait une
+    // confiance, « Correspondance forte », une section Traitements et
     // l'envoi à l'expert d'une « maladie détectée » — un refus présenté
-    // comme un diagnostic (UI-02).
-    if (result.isOutOfScope) {
+    // comme un diagnostic (UI-02). Un refus décidé par la déclaration de
+    // l'agriculteur porte son propre texte : la fiche de rejet parle d'une
+    // photo « ni tomate ni maïs », ce que le modèle n'a pas dit ici.
+    if (result.isRefusal) {
+      final ownText = result.outcome != DiagnosisOutcome.modelRefusal;
       return OutOfScopeResult(
         result: result,
         diseaseInfo: diseaseInfo,
         explanation: explanation,
-        title: localizedName,
-        description: localizedDescription,
+        title: ownText ? result.diseaseName ?? result.label : localizedName,
+        // Le message propre est déjà la carte d'explication : ne pas
+        // l'afficher deux fois.
+        description: !ownText
+            ? localizedDescription
+            : explanation == null
+            ? result.diseaseDescription ?? ''
+            : '',
         onRetakePhoto: onRetakePhoto,
         onReset: onReset,
       );
@@ -350,7 +360,9 @@ class SuccessState extends StatelessWidget {
   }
 }
 
-/// Écran d'un refus du modèle (classe [kRejectionModelLabel]).
+/// Écran d'un refus ([DiagnosisResult.isRefusal]) : classe de rejet du
+/// modèle, culture qui ne correspond pas à la plante déclarée, ou autre
+/// plante déclarée.
 ///
 /// Ce qu'il montre : que DoctAgri ne se prononce pas, pourquoi, comment
 /// reprendre la photo si c'est bien une tomate ou un maïs, et vers qui se
@@ -378,10 +390,22 @@ class OutOfScopeResult extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final steps = diseaseInfo != null && diseaseInfo!.treatments.isNotEmpty
-        ? diseaseInfo!.treatments.first.steps
+    // Seule la fiche de rejet nourrit cet écran : une fiche de maladie
+    // passée par erreur n'y ferait jamais apparaître un traitement.
+    final sheet = diseaseInfo?.modelLabel == kRejectionModelLabel
+        ? diseaseInfo
+        : null;
+    final steps = sheet != null && sheet.treatments.isNotEmpty
+        ? sheet.treatments.first.steps
         : const <String>[];
-    final tips = diseaseInfo?.prevention ?? const <String>[];
+    // « Autre plante » : aucune photo n'a été prise, rien à reprendre.
+    final noPhoto = result.outcome == DiagnosisOutcome.declaredOutOfScope;
+    final tips = noPhoto
+        ? const <String>[]
+        : sheet?.prevention ?? const <String>[];
+    final subtitle = result.outcome == DiagnosisOutcome.cropMismatch
+        ? 'La photo ne correspond pas à la plante choisie.'
+        : 'DoctAgri diagnostique seulement la tomate et le maïs.';
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -428,7 +452,7 @@ class OutOfScopeResult extends StatelessWidget {
                     ),
                     Gaps.v5,
                     Text(
-                      'DoctAgri diagnostique seulement la tomate et le maïs.',
+                      subtitle,
                       style: TextStyle(
                         color: AppColors.bark.withAlpha(170),
                         fontSize: 12,
@@ -472,8 +496,10 @@ class OutOfScopeResult extends StatelessWidget {
         ],
         ElevatedButton.icon(
           onPressed: onRetakePhoto,
-          icon: const Icon(Icons.camera_alt),
-          label: const Text('Reprendre une photo'),
+          icon: Icon(noPhoto ? Icons.eco : Icons.camera_alt),
+          label: Text(
+            noPhoto ? 'Choisir une autre plante' : 'Reprendre une photo',
+          ),
           style: ElevatedButton.styleFrom(
             backgroundColor: AppColors.primary,
             foregroundColor: Colors.white,

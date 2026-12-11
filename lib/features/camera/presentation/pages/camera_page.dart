@@ -4,10 +4,14 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'package:provider/provider.dart';
 
 import '../../../../core/constants/colors.dart';
 import '../../../../core/constants/radius.dart';
 import '../../../../core/constants/curves.dart';
+import '../../../../core/services/voice_service.dart';
+import '../../../diagnosis/domain/entities/crop_declaration.dart';
+import '../widgets/crop_selector.dart';
 
 class CameraPage extends StatefulWidget {
   const CameraPage({super.key});
@@ -22,13 +26,45 @@ class _CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
   late List<CameraDescription> _cameras;
   int _cameraIndex = 0;
 
+  /// Plante déclarée par l'agriculteur. `null` : le sélecteur est affiché,
+  /// la caméra n'est pas encore demandée.
+  DeclaredCrop? _crop;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _setupCamera().catchError((e) {
-      if (kDebugMode) debugPrint('Camera init error: $e');
-    });
+  }
+
+  void _onCropSelected(DeclaredCrop crop) {
+    if (crop == DeclaredCrop.other) {
+      // Pas de photo : DoctAgri ne diagnostique que la tomate et le maïs.
+      // Le sélecteur reste affiché au retour.
+      context.push('/result', extra: const DiagnosisRequest.otherCrop());
+      return;
+    }
+    setState(() => _crop = crop);
+    if (_controller == null) {
+      _setupCamera().catchError((e) {
+        if (kDebugMode) debugPrint('Camera init error: $e');
+      });
+    }
+  }
+
+  void _speakCropQuestion() {
+    final voice = context.read<VoiceService>();
+    voice.setLanguage('fr');
+    // ignore: discarded_futures
+    voice.speak(kCropQuestionSpeech);
+  }
+
+  void _openResult(String imagePath) {
+    final crop = _crop;
+    if (crop == null) return;
+    context.push(
+      '/result',
+      extra: DiagnosisRequest.photo(declaredCrop: crop, imagePath: imagePath),
+    );
   }
 
   Future<void> _setupCamera() async {
@@ -152,9 +188,7 @@ class _CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
 
     try {
       final image = await cam.takePicture();
-      if (mounted) {
-        context.push('/result', extra: image.path);
-      }
+      if (mounted) _openResult(image.path);
     } catch (e) {
       if (kDebugMode) debugPrint('Capture error: $e');
     }
@@ -164,24 +198,43 @@ class _CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
     final picker = ImagePicker();
     final image = await picker.pickImage(source: ImageSource.gallery);
 
-    if (image != null && mounted) {
-      context.push('/result', extra: image.path);
-    }
+    if (image != null && mounted) _openResult(image.path);
   }
 
   @override
   Widget build(BuildContext context) {
+    final crop = _crop;
+    if (crop == null) {
+      return Scaffold(
+        backgroundColor: AppColors.surface,
+        appBar: AppBar(
+          backgroundColor: Colors.transparent,
+          leading: IconButton(
+            icon: const Icon(Icons.arrow_back, color: AppColors.bark),
+            onPressed: () => context.pop(),
+          ),
+        ),
+        body: CropSelector(
+          onSelected: _onCropSelected,
+          onListen: _speakCropQuestion,
+        ),
+      );
+    }
+
     return Scaffold(
       backgroundColor: Colors.black,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
+        // Retour au choix de la plante, pour corriger une erreur de choix.
         leading: IconButton(
           icon: const Icon(Icons.arrow_back, color: Colors.white),
-          onPressed: () => context.pop(),
+          onPressed: () => setState(() => _crop = null),
         ),
-        title: const Text(
-          'Centrez la feuille malade',
-          style: TextStyle(color: Colors.white, fontSize: 16),
+        title: Text(
+          crop == DeclaredCrop.tomato
+              ? '🍅 Tomate : centrez une feuille'
+              : '🌽 Maïs : centrez une feuille',
+          style: const TextStyle(color: Colors.white, fontSize: 16),
         ),
         centerTitle: true,
       ),
