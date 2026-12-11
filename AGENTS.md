@@ -44,14 +44,15 @@ de l'utilisateur.
   `assets/models/tomate_mais/config.json`, qui est la source de vérité. Sa
   sortie inclut déjà un softmax : ne pas lui en appliquer un second. Voir
   `ml/README.md`.
-- **Le refus appartient au modèle, et il est partiel.** Depuis le
-  10 décembre 2026 le modèle embarqué peut répondre `Autre___hors_perimetre` :
-  l'application l'affiche comme un refus (« Culture non reconnue »), jamais
-  comme une maladie. Mais il ne refuse bien que ce qui ressemble à ses
-  exemples : 12,8 % de faux diagnostics sur des cultures de laboratoire jamais
-  vues, mais **60 % sur les photos du Togo hors périmètre** (manioc : 11 sur
-  15, mesure du 10 décembre 2026), et une image sans feuille reçoit encore une
-  maladie (ML-02, ML-05, ML-06 dans `docs/technical-debt.md`). Aucun
+- **Le refus appartient au modèle, et il est partiel.** Le modèle embarqué
+  peut répondre `Autre___hors_perimetre` : l'application l'affiche comme un
+  refus (« Culture non reconnue »), jamais comme une maladie. Il ne refuse
+  bien que ce qui ressemble à ses exemples. Le modèle du 10 décembre 2026,
+  appris sur des feuilles de laboratoire, ne refusait que 40 % des photos du
+  Togo hors périmètre ; celui du 11 décembre 2026 (`tomate-mais-2026-12-11-731e20fa`) a
+  appris aussi 7 460 photos de champ publiques, mais **n'est pas encore mesuré
+  sur les photos du Togo**. Une image sans feuille reçoit encore une maladie
+  (ML-02, ML-05, ML-06 dans `docs/technical-debt.md`). Aucun
   seuil de confiance, de marge ou d'entropie ne corrige cela. Ne pas proposer
   un réglage de seuil comme réponse au défaut hors-domaine, et ne pas
   réintroduire un détecteur de culture, une fusion multi-modèles ou un rejet

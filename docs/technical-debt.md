@@ -28,6 +28,7 @@ pas de personne ou d'échéance fictive.
 | UI-03 | P1 jusqu'à l'essai sur téléphone | Filet du 11 décembre 2026 : l'agriculteur déclare la plante avant la photo ; une réponse du modèle d'une autre culture devient un refus. Ne protège pas d'une mauvaise déclaration (manioc déclaré « Maïs »), ni d'une erreur à l'intérieur de la bonne culture ; non vérifié sur appareil | Parcours essayé sur téléphone (3 choix, refus, historique, voix) ; part des bonnes déclarations observée au champ. Voir le détail plus bas et l'ADR 0002 |
 | KB-02 | Résolue le 10 décembre 2026 | La fiche `Autre___hors_perimetre` portait `name` au lieu de `method` : son chargement échouait, la base restait marquée non initialisée et la fiche n'était jamais disponible | Clé corrigée ; un test charge toutes les fiches comme l'application |
 | KB-03 | Résolue le 10 décembre 2026 | `scripts/sanitize_diseases_knowledge.py` réécrivait le fichier de connaissances dès son lancement, sans option, en défaisant les sources et 3 fiches du maïs corrigées depuis | Simulation par défaut ; écriture seulement avec `--ecraser-les-fiches-corrigees` |
+| LIC-01 | P1 avant diffusion | Le modèle embarqué a appris 7 460 photos iNaturalist sous CC-BY et CC-BY-SA : l'attribution est versionnée (`ml/models/tomate_mais/attribution_photos_terrain.csv`) mais l'application ne la montre nulle part, et l'effet du partage à l'identique (CC-BY-SA, 990 photos) sur un modèle distribué n'a pas été examiné | Attribution accessible depuis l'écran « À propos » (avec la citation PlantVillage), et décision écrite sur CC-BY-SA, ou réentraînement sans ces 990 photos |
 | KB-01 | P2 | 31 des 46 fiches de `diseases_knowledge.json` ne correspondent à aucune classe du modèle actif, et sont quand même envoyées à la traduction NLLB au démarrage | Périmètre de `getAllDiseases()` décidé : filtrer la préparation des traductions sur les classes du modèle, ou retirer les fiches orphelines en conservant le contenu sourcé |
 | DATA-04 | P2 | Les fichiers de `data/` relevés comme contenant des références périmées n'ont pas pu être examinés : dossier ignoré par git, absent du clone | Fichiers vérifiés sur le poste du porteur de projet, ou `data/` acté comme artefact de travail hors documentation |
 
@@ -192,6 +193,40 @@ triazole/strobilurine. Aucun essai sur manioc n'a donné de résultat correct.
   ne disent rien de fiable sur le diagnostic dans le périmètre au champ, sinon
   qu'il est mauvais sur ces 4. Ce modèle ne satisfait pas ML-02 ; il n'est pas
   à distribuer comme une correction du manioc.
+
+  **Modèle du 11 décembre 2026, embarqué** (`tomate-mais-2026-12-11-731e20fa`). Réentraîné dans le
+  conteneur par `15_entrainer_local.py`, qui exécute le notebook corrigé tel
+  quel. La classe de rejet a appris 2 280 photos PlantVillage et 7 460 photos de
+  champ iNaturalist (manioc, sorgho, mil, riz, piment, aubergine, gombo, niébé,
+  igname, arachide, haricot, banane, cacao, café, coton ; CC0, CC-BY et
+  CC-BY-SA lues photo par photo, attribution dans
+  `ml/models/tomate_mais/attribution_photos_terrain.csv`). Aucune photo du Togo
+  n'y figure : elles restent le jeu de mesure. Mesures :
+
+  | Mesure | 10 décembre | 11 décembre |
+  |---|---|---|
+  | Tomate et maïs seuls (test PlantVillage) | 97,1 % | 96,9 % |
+  | Cultures PlantVillage jamais vues : faux diagnostic | 12,8 % | 11,2 % |
+  | 1 125 photos de champ publiques jamais vues : refusées | 34 % | 99,8 % |
+  | Images unies sans feuille : lues « Mildiou » | 5 sur 5 | 4 sur 5 |
+
+  La troisième ligne compare les deux modèles sur les mêmes photos. Elle est
+  optimiste pour le modèle du 11 décembre, entraîné sur d'autres photos des
+  mêmes sources ; mais le modèle du 10 décembre y fait 34 %, proche de ses
+  40 % sur les photos du Togo, ce qui en fait un indicateur plausible du champ.
+  Le `.tflite` (TensorFlow 2.22 et non Colab) a les mêmes opérations, aux mêmes
+  versions, et la même version minimale de moteur (1.15.0) que le modèle
+  précédent, qui tourne sur téléphone. Trois maladies reculent de 4 à 9 points
+  de rappel (cercosporiose du maïs, tache bactérienne et acariens de la
+  tomate), d'autres progressent (helminthosporiose du maïs, septoriose) ; les découpages de test diffèrent entre les deux
+  entraînements, ces écarts par classe sont donc bruités.
+
+  Un modèle B, entraîné en plus sur 800 photos de manioc au champ iCassava
+  (licence non déclarée), n'est pas embarqué : décision de licence au porteur
+  de projet. Il fait 8 % de faux diagnostic sur les cultures jamais vues.
+
+  ML-02 reste ouverte : critère inchangé, mesure sur les photos du Togo avec
+  `13_evaluer_terrain.py`, puis essai au champ.
 
   Réserve connue sur la méthode : les photos de terrain de la classe de
   rejet sont environ 80 contre 2 400 photos de laboratoire. Elles sont
@@ -440,6 +475,13 @@ ci-dessous.
   explique comment ajouter une culture à « autre ». Vérifié par exécution des
   blocs modifiés sur données fabriquées, sans TensorFlow ; l'entraînement réel
   n'a pas été exécuté.
+  Progrès du 11 décembre 2026 : la classe de rejet du modèle embarqué a
+  appris des photos de champ iNaturalist de sorgho (580), riz (44), mil (29),
+  piment (799) et aubergine (556). Toutes les photos de test de ces groupes
+  sont refusées (sorgho 96/96, piment 115/115, aubergine 81/81, riz 6/6,
+  mil 4/4 ; photos des mêmes sources), mais riz et mil restent
+  trop peu nombreux, aucune photo de gboma ni de canne à sucre n'a été
+  trouvée sous licence claire, et rien n'est mesuré au Togo.
   Critère de résolution : photos de terrain de graminées et de solanacées
   locales ajoutées à `field_labels.csv` et présentes dans l'archive ; chaque
   groupe refusé dans `rapport.md` ; correspondance de la taxonomie relue sur

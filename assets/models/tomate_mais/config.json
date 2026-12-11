@@ -1,7 +1,7 @@
 {
   "modele": "model.tflite",
-  "version": "tomate-mais-2026-12-09-9855aca2",
-  "sha256": "9855aca2d8ea4f44bd119eeb29e5d067e12761c8fd62efed66a609ac76bf07e0",
+  "version": "tomate-mais-2026-12-11-731e20fa",
+  "sha256": "731e20fa1e35025b6338fb55ffa5829b36a060dd32d733dce2aed75931e002dc",
   "entree": {
     "forme": [
       1,
@@ -97,18 +97,79 @@
   ],
   "modele_de_depart": "MobileNetV3Large (ImageNet)",
   "source_donnees": "PlantVillage, dépôt spMohanty/PlantVillage-Dataset, dossier raw/color. Hughes, D. P., Salathé, M. (2015). An open access repository of images on plant health to enable the development of mobile disease diagnostics. arXiv:1511.08060. Mohanty, S. P., Hughes, D. P., Salathé, M. (2016). Using deep learning for image-based plant disease detection. Frontiers in Plant Science 7:1419. https://doi.org/10.3389/fpls.2016.01419",
-  "date": "2026-12-09",
+  "date": "2026-12-11",
   "resultats_test": {
-    "photos": 2559,
-    "exactitude": 0.9711,
-    "f1_moyen": 0.9693,
-    "part_avec_reponse": 0.9926,
-    "exactitude_quand_il_repond": 0.9744,
-    "devine_avec_les_bords_seuls": 0.6631,
-    "diagnostic_sur_autres_cultures": 0.128,
-    "rejet_sur_autres_cultures": 0.872,
+    "photos": 3948,
+    "exactitude": 0.978,
+    "f1_moyen": 0.9689,
+    "part_avec_reponse": 0.9957,
+    "exactitude_quand_il_repond": 0.9809,
+    "devine_avec_les_bords_seuls": 0.6993,
+    "diagnostic_sur_autres_cultures": 0.112,
+    "rejet_sur_autres_cultures": 0.888,
     "rejet_manioc_togo": null,
-    "rejet_terrain_par_groupe": null
+    "rejet_terrain_par_groupe": {
+      "inaturalist-arachide": {
+        "photos": 35,
+        "refusees": 35
+      },
+      "inaturalist-aubergine": {
+        "photos": 81,
+        "refusees": 81
+      },
+      "inaturalist-banane": {
+        "photos": 131,
+        "refusees": 131
+      },
+      "inaturalist-cacao": {
+        "photos": 124,
+        "refusees": 123
+      },
+      "inaturalist-cafe": {
+        "photos": 131,
+        "refusees": 131
+      },
+      "inaturalist-coton": {
+        "photos": 115,
+        "refusees": 115
+      },
+      "inaturalist-gombo": {
+        "photos": 46,
+        "refusees": 46
+      },
+      "inaturalist-haricot": {
+        "photos": 59,
+        "refusees": 58
+      },
+      "inaturalist-igname": {
+        "photos": 32,
+        "refusees": 32
+      },
+      "inaturalist-manioc": {
+        "photos": 123,
+        "refusees": 123
+      },
+      "inaturalist-mil": {
+        "photos": 4,
+        "refusees": 4
+      },
+      "inaturalist-niebe": {
+        "photos": 27,
+        "refusees": 27
+      },
+      "inaturalist-piment": {
+        "photos": 115,
+        "refusees": 115
+      },
+      "inaturalist-riz": {
+        "photos": 6,
+        "refusees": 6
+      },
+      "inaturalist-sorgho": {
+        "photos": 96,
+        "refusees": 96
+      }
+    }
   },
   "resultats_togo": null
 }

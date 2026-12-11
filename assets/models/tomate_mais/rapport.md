@@ -1,64 +1,64 @@
 # Rapport du modèle DoctAgri tomate et maïs
 
-Version : tomate-mais-2026-12-09-9855aca2. Modèle de départ : MobileNetV3Large (ImageNet).
+Version : tomate-mais-2026-12-11-731e20fa. Modèle de départ : MobileNetV3Large (ImageNet).
 Données : PlantVillage, dépôt spMohanty/PlantVillage-Dataset, dossier raw/color. Hughes, D. P., Salathé, M. (2015). An open access repository of images on plant health to enable the development of mobile disease diagnostics. arXiv:1511.08060. Mohanty, S. P., Hughes, D. P., Salathé, M. (2016). Using deep learning for image-based plant disease detection. Frontiers in Plant Science 7:1419. https://doi.org/10.3389/fpls.2016.01419
 
 ## Données
 
-17056 photos d'origine (au plus 1500 par classe), 0 retirées (même photo dans deux classes).
-Séparation avant augmentation, doublons du même côté : 11937 entraînement, 2560 validation, 2559 test.
-En regardant seulement les bords de l'image, on devine la classe dans 66% des cas (classe la plus fréquente : 9%).
+26321 photos d'origine (au plus 1500 par classe), 0 retirées (même photo dans deux classes).
+Séparation avant augmentation, doublons du même côté : 18425 entraînement, 3948 validation, 3948 test.
+En regardant seulement les bords de l'image, on devine la classe dans 70% des cas (classe la plus fréquente : 37%).
 
 ## Résultats sur le test
 
-Exactitude : 97.1% sur 2559 photos (intervalle à 95 % : 96.4% à 97.7%). F1 moyen des classes : 0.969.
+Exactitude : 97.8% sur 3948 photos (intervalle à 95 % : 97.3% à 98.2%). F1 moyen des classes : 0.969.
 
 | Classe | Photos de test | Rappel | Précision | F1 |
 | --- | --- | --- | --- | --- |
-| Culture non reconnue | 71 | 95.8% | 94.4% | 0.951 |
-| Cercosporiose du maïs | 77 | 98.7% | 88.4% | 0.933 |
-| Rouille commune du maïs | 179 | 99.4% | 99.4% | 0.994 |
-| Helminthosporiose du maïs | 147 | 93.9% | 99.3% | 0.965 |
-| Maïs en bonne santé | 174 | 100.0% | 100.0% | 1.000 |
-| Tache bactérienne de la tomate | 225 | 96.4% | 97.7% | 0.971 |
-| Alternariose de la tomate | 150 | 93.3% | 97.9% | 0.956 |
-| Mildiou de la tomate | 226 | 97.3% | 96.1% | 0.967 |
-| Cladosporiose de la tomate | 143 | 98.6% | 95.9% | 0.972 |
-| Septoriose de la tomate | 225 | 96.0% | 96.0% | 0.960 |
-| Acariens (tétranyques) de la tomate | 225 | 97.8% | 97.8% | 0.978 |
-| Tache cible de la tomate | 210 | 97.1% | 93.2% | 0.951 |
-| TYLCV (jaunissement et frisolée) | 225 | 95.1% | 100.0% | 0.975 |
+| Culture non reconnue | 1461 | 99.4% | 99.6% | 0.995 |
+| Cercosporiose du maïs | 77 | 89.6% | 95.8% | 0.926 |
+| Rouille commune du maïs | 179 | 100.0% | 100.0% | 1.000 |
+| Helminthosporiose du maïs | 148 | 98.6% | 94.2% | 0.964 |
+| Maïs en bonne santé | 174 | 100.0% | 99.4% | 0.997 |
+| Tache bactérienne de la tomate | 225 | 90.7% | 99.5% | 0.949 |
+| Alternariose de la tomate | 150 | 92.0% | 95.2% | 0.936 |
+| Mildiou de la tomate | 224 | 97.3% | 97.3% | 0.973 |
+| Cladosporiose de la tomate | 143 | 97.9% | 97.9% | 0.979 |
+| Septoriose de la tomate | 225 | 99.6% | 91.8% | 0.955 |
+| Acariens (tétranyques) de la tomate | 225 | 93.3% | 97.7% | 0.955 |
+| Tache cible de la tomate | 211 | 98.6% | 90.4% | 0.943 |
+| TYLCV (jaunissement et frisolée) | 225 | 97.8% | 100.0% | 0.989 |
 | Virus de la mosaïque (ToMV) | 56 | 98.2% | 98.2% | 0.982 |
-| Tomate en bonne santé | 226 | 99.1% | 97.8% | 0.985 |
+| Tomate en bonne santé | 225 | 99.6% | 98.7% | 0.991 |
 
 ## Seuil « je ne sais pas » (règles de l'application)
 
 kConfidenceThreshold = 0.50, choisi sur la validation pour viser 95% de réponses justes, avec kAmbiguityMargin = 0.1 et une entropie maximale de 0.6.
-Sur le test : le modèle répond pour 99% des photos, et il a raison 97.4% du temps quand il répond.
+Sur le test : le modèle répond pour 100% des photos, et il a raison 98.1% du temps quand il répond.
 
 | Classe | Photos | Répondu | Juste si répondu |
 | --- | --- | --- | --- |
-| Culture non reconnue | 71 | 97% | 96% |
-| Cercosporiose du maïs | 77 | 100% | 99% |
-| Rouille commune du maïs | 179 | 100% | 99% |
-| Helminthosporiose du maïs | 147 | 100% | 94% |
+| Culture non reconnue | 1461 | 100% | 99% |
+| Cercosporiose du maïs | 77 | 94% | 94% |
+| Rouille commune du maïs | 179 | 100% | 100% |
+| Helminthosporiose du maïs | 148 | 99% | 99% |
 | Maïs en bonne santé | 174 | 100% | 100% |
-| Tache bactérienne de la tomate | 225 | 100% | 97% |
-| Alternariose de la tomate | 150 | 97% | 95% |
-| Mildiou de la tomate | 226 | 100% | 97% |
-| Cladosporiose de la tomate | 143 | 100% | 99% |
-| Septoriose de la tomate | 225 | 100% | 96% |
-| Acariens (tétranyques) de la tomate | 225 | 99% | 98% |
-| Tache cible de la tomate | 210 | 98% | 98% |
-| TYLCV (jaunissement et frisolée) | 225 | 98% | 97% |
+| Tache bactérienne de la tomate | 225 | 98% | 92% |
+| Alternariose de la tomate | 150 | 97% | 94% |
+| Mildiou de la tomate | 224 | 100% | 97% |
+| Cladosporiose de la tomate | 143 | 100% | 98% |
+| Septoriose de la tomate | 225 | 100% | 100% |
+| Acariens (tétranyques) de la tomate | 225 | 99% | 94% |
+| Tache cible de la tomate | 211 | 100% | 99% |
+| TYLCV (jaunissement et frisolée) | 225 | 100% | 98% |
 | Virus de la mosaïque (ToMV) | 56 | 100% | 98% |
-| Tomate en bonne santé | 226 | 100% | 99% |
+| Tomate en bonne santé | 225 | 100% | 100% |
 
 ## Autres cultures : le modèle sait-il refuser ?
 
-Sur des photos de Blueberry, Raspberry, Soybean, Strawberry — cultures jamais vues à l'entraînement — le modèle refuse de se prononcer dans 87% des cas, soit en répondant « Culture non reconnue », soit en s'abstenant.
+Sur des photos de Blueberry, Raspberry, Soybean, Strawberry — cultures jamais vues à l'entraînement — le modèle refuse de se prononcer dans 89% des cas, soit en répondant « Culture non reconnue », soit en s'abstenant.
 
-Il annonce à tort une maladie de la tomate ou du maïs dans 13% des cas. Sans classe de rejet, ce chiffre valait 88,5 % : c'est la mesure qui dit si le défaut est corrigé.
+Il annonce à tort une maladie de la tomate ou du maïs dans 11% des cas. Sans classe de rejet, ce chiffre valait 88,5 % : c'est la mesure qui dit si le défaut est corrigé.
 
 ## Manioc du Togo
 
@@ -66,7 +66,25 @@ Pas de photos de manioc dans le jeu de test : critère ML-02 non mesuré.
 
 ## Cultures du Togo hors périmètre, groupe par groupe
 
-Pas de photos de terrain hors périmètre dans le jeu de test.
+| Groupe | Photos de test | Refusées |
+| --- | --- | --- |
+| inaturalist-arachide | 35 | 35 |
+| inaturalist-aubergine | 81 | 81 |
+| inaturalist-banane | 131 | 131 |
+| inaturalist-cacao | 124 | 123 |
+| inaturalist-cafe | 131 | 131 |
+| inaturalist-coton | 115 | 115 |
+| inaturalist-gombo | 46 | 46 |
+| inaturalist-haricot | 59 | 58 |
+| inaturalist-igname | 32 | 32 |
+| inaturalist-manioc | 123 | 123 |
+| inaturalist-mil | 4 | 4 |
+| inaturalist-niebe | 27 | 27 |
+| inaturalist-piment | 115 | 115 |
+| inaturalist-riz | 6 | 6 |
+| inaturalist-sorgho | 96 | 96 |
+
+Quelques photos par groupe : cette table sert à repérer une culture que le modèle ne refuse jamais, pas à donner un taux. Une culture absente de la table n'a pas été testée.
 
 ## Photos du Togo
 

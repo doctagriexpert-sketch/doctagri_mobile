@@ -117,13 +117,15 @@ valeurs ailleurs — les lire dans le fichier.
 | Forme d'entrée | [1, 224, 224, 3] |
 | Type d'entrée | **float32**, pixels RGB normalisés ImageNet |
 | Sortie | une probabilité par classe, softmax inclus |
-| Version | `tomate-mais-2026-12-09-9855aca2`, embarquée le 10 décembre 2026 |
+| Version | `tomate-mais-2026-12-11-731e20fa`, embarquée le 11 décembre 2026 |
+| Entraînement | `15_entrainer_local.py` (notebook exécuté tel quel, CPU, TensorFlow 2.22) ; classe de rejet : 2 280 photos PlantVillage + 7 460 photos de champ iNaturalist (CC0, CC-BY, CC-BY-SA, attribution dans `ml/models/tomate_mais/`) |
 | Classes | 15 (4 maïs, 10 tomate, 1 classe de rejet) |
 | Taille du `.tflite` | 6,1 Mo |
-| Exactitude sur le test PlantVillage | 97,1 % (2 559 photos) |
-| Diagnostic sur d'autres cultures | **0,128** — contre 0,885 pour le modèle précédent ; objectif < 0,10 non atteint |
-| Devine avec les bords seuls | 0,663 |
-| Photos du Togo hors périmètre | **40 % refusées seulement** (30 sur 75) ; manioc 4 sur 15 — mesure du 10 décembre 2026, `13_evaluer_terrain.py` |
+| Exactitude, tomate et maïs seuls | 96,9 % (2 487 photos ; 97,1 % pour le modèle du 10 décembre) |
+| Diagnostic sur d'autres cultures | **0,112** — contre 0,128 le 10 décembre et 0,885 sans classe de rejet ; objectif < 0,10 non atteint |
+| Photos de champ publiques jamais vues | 1 123 refusées sur 1 125 ; le modèle du 10 décembre en refuse 34 % (mêmes photos). Sources proches de l'entraînement : score optimiste |
+| Devine avec les bords seuls | 0,699 |
+| Photos du Togo hors périmètre | **non mesuré pour ce modèle** ; le modèle du 10 décembre n'en refusait que 40 % (manioc 4 sur 15) |
 
 Les deux dernières lignes sont les plus importantes à lire : l'exactitude de
 96,8 % est mesurée sur des photos de laboratoire à fond uniforme, et le modèle
@@ -286,8 +288,8 @@ Le notebook produit `rapport.md` et `config.json`. Trois chiffres décident :
 
 - **`diagnostic_sur_autres_cultures`** — part des cultures jamais vues sur
   lesquelles le modèle annonce quand même une maladie de tomate ou de maïs.
-  Le modèle sans classe de rejet était à **0,885**, le modèle embarqué le
-  10 décembre 2026 à **0,128**. C'est la mesure qui dit si le défaut est
+  Le modèle sans classe de rejet était à **0,885**, celui du 10 décembre 2026
+  à **0,128**, celui du 11 décembre 2026 à **0,112**. C'est la mesure qui dit si le défaut est
   corrigé ; en dessous de 0,10 le rejet tient sur ce test.
 - **`rejet_manioc_togo`** — photos de manioc refusées sur celles tombées au
   test. Effectif minuscule, intervalle de confiance très large : une
@@ -334,8 +336,8 @@ entier dans l'APK.
 
 2. **Modèle embarqué (terrain)** :
    - Le déploiement au champ impose un diagnostic **100 % hors-ligne** sur des smartphones d'entrée de gamme, interface en français, éwé et kabyè.
-   - Le modèle retenu est `assets/models/tomate_mais/` (`tomate-mais-2026-12-09-9855aca2`) : MobileNetV3Large réentraîné sur les 14 classes tomate et maïs de PlantVillage plus une classe de rejet, **float32 normalisé ImageNet**, 6,1 Mo. Il n'est pas quantifié.
-   - **Ce qui est mesuré** : 97,1 % d'exactitude sur 2 559 photos de test PlantVillage ; faux diagnostic sur des cultures de laboratoire jamais vues 0,128 (contre 0,885 avant la classe de rejet). **Ce qui n'est pas mesuré** : le comportement au champ, le manioc du Togo compris. `resultats_togo` vaut `null`, et `devine_avec_les_bords_seuls = 0,663`.
+   - Le modèle retenu est `assets/models/tomate_mais/` (`tomate-mais-2026-12-11-731e20fa`) : MobileNetV3Large réentraîné sur les 14 classes tomate et maïs de PlantVillage plus une classe de rejet nourrie de photos de laboratoire et de 7 460 photos de champ publiques, **float32 normalisé ImageNet**, 6,1 Mo. Il n'est pas quantifié.
+   - **Ce qui est mesuré** : 96,9 % d'exactitude sur la tomate et le maïs ; faux diagnostic sur des cultures de laboratoire jamais vues 0,112 ; 1 123 photos de champ publiques jamais vues refusées sur 1 125. **Ce qui n'est pas mesuré** : les photos du Togo, manioc compris. `resultats_togo` vaut `null`, et `devine_avec_les_bords_seuls = 0,699`.
    - Les gains d'ingénierie annoncés précédemment (« 98,7 % de réduction », « moins de 100 ms sur CPU mobile ») comparaient le `.keras` de laboratoire à un modèle qui n'est plus dans le dépôt. Aucune mesure de latence sur appareil n'est consignée à ce jour.
 
 3. **Comité d'annotation multi-modèles** :
