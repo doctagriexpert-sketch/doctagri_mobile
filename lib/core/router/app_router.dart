@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../features/about/presentation/pages/about_page.dart';
 import '../../features/home/presentation/pages/home_page.dart';
 import '../../features/camera/presentation/pages/camera_page.dart';
 import '../../features/diagnosis/presentation/pages/result_page.dart';
@@ -67,6 +68,13 @@ class AppRouter {
           }
           return ResultPage(request: request);
         },
+      ),
+
+      // ─── À propos et sources des données ─────────────────────────────
+      GoRoute(
+        path: '/a-propos',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) => const AboutPage(),
       ),
 
       // ─── Conseils par culture ────────────────────────────────────────
