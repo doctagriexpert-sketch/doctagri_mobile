@@ -74,7 +74,11 @@ OPEN_WEATHER_API_KEY=<optional>
   4 maniocs sur 15, et une photo sans feuille peut encore recevoir une maladie. Pour une démonstration, ne montrer
   que des feuilles de tomate et de maïs, et présenter tout autre résultat comme
   non garanti. Voir ML-02, ML-05 et ML-06 dans
-  [la dette technique](technical-debt.md). La mention de `labels.txt` et d'un
+  [la dette technique](technical-debt.md). Depuis le 11 décembre 2026,
+  l'application demande la plante avant la photo : choisir « Autre plante »
+  pour tout ce qui n'est ni tomate ni maïs affiche un refus sans analyse, et
+  une feuille dont la culture ne correspond pas au choix est refusée (voir
+  [l'ADR 0002](decisions/0002-declaration-de-culture.md)). La mention de `labels.txt` et d'un
   modèle à 6 classes dans les versions précédentes de ce fichier concernait
   l'ancien modèle manioc, retiré du dépôt le 8 décembre 2026.
 - **Open-Meteo** : pas de rate-limit contract ; pour la prod envisager un cache côté serveur.

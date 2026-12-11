@@ -38,6 +38,12 @@ quand sa classe de rejet sort en tête, l'écran affiche « Culture non reconnue
 sans confiance ni traitement. Ce refus reste partiel (`../technical-debt.md`,
 ML-02, ML-05, ML-06).
 
+Depuis le 11 décembre 2026, l'agriculteur déclare la plante avant la photo
+(tomate, maïs ou autre). Une autre plante n'est pas analysée ; un label du
+modèle d'une autre culture que celle déclarée est présenté comme un refus. La
+culture vient de l'agriculteur, pas d'une sortie du modèle : ce n'est pas un
+détecteur de culture (`../decisions/0002-declaration-de-culture.md`).
+
 La synchronisation exige actuellement une session ; son contrat diffère du SQL
 versionné. Une demande experte locale ne prouve pas sa réception par le dashboard.
 

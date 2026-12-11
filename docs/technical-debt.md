@@ -25,6 +25,7 @@ pas de personne ou d'échéance fictive.
 | ML-05 | P1 avant d'embarquer le modèle réentraîné | La classe de rejet doit refuser toute culture hors tomate et maïs, mais elle ne refuse bien que ce qui ressemble à ses exemples : aucune graminée proche du maïs (sorgho, mil, riz) ni solanacée locale (piment, aubergine, gboma) dans le corpus, (le périmètre par libellé exact du script 12 est corrigé par une taxonomie le 9 décembre 2026) | Graminées et solanacées locales photographiées et présentes dans « autre » ; refus mesuré pour chaque groupe dans `rapport.md` ; correspondance de la taxonomie relue sur les libellés réels de `field_labels.csv` |
 | ML-06 | P1 avant d'embarquer | Une image sans feuille (sol, ciel, mur, gris, noir) reçoit « Mildiou de la tomate » à 70-98 % de confiance et serait affichée ; défaut ancien, présent aussi dans le modèle embarqué (87-100 %) | Photos sans feuille prises au champ dans la classe de rejet, et refus mesuré sur elles par `13_evaluer_terrain.py` |
 | UI-02 | Résolue le 10 décembre 2026 | Un refus du modèle (« Culture non reconnue ») s'affichait comme une maladie : confiance, « Correspondance forte », section Traitements, envoi à l'expert d'une « maladie détectée » | Écran de refus dédié, explication vocale sans pourcentage, historique sans confiance ; 14 tests. Voir le détail plus bas |
+| UI-03 | P1 jusqu'à l'essai sur téléphone | Filet du 11 décembre 2026 : l'agriculteur déclare la plante avant la photo ; une réponse du modèle d'une autre culture devient un refus. Ne protège pas d'une mauvaise déclaration (manioc déclaré « Maïs »), ni d'une erreur à l'intérieur de la bonne culture ; non vérifié sur appareil | Parcours essayé sur téléphone (3 choix, refus, historique, voix) ; part des bonnes déclarations observée au champ. Voir le détail plus bas et l'ADR 0002 |
 | KB-02 | Résolue le 10 décembre 2026 | La fiche `Autre___hors_perimetre` portait `name` au lieu de `method` : son chargement échouait, la base restait marquée non initialisée et la fiche n'était jamais disponible | Clé corrigée ; un test charge toutes les fiches comme l'application |
 | KB-03 | Résolue le 10 décembre 2026 | `scripts/sanitize_diseases_knowledge.py` réécrivait le fichier de connaissances dès son lancement, sans option, en défaisant les sources et 3 fiches du maïs corrigées depuis | Simulation par défaut ; écriture seulement avec `--ecraser-les-fiches-corrigees` |
 | KB-01 | P2 | 31 des 46 fiches de `diseases_knowledge.json` ne correspondent à aucune classe du modèle actif, et sont quand même envoyées à la traduction NLLB au démarrage | Périmètre de `getAllDiseases()` décidé : filtrer la préparation des traductions sur les classes du modèle, ou retirer les fiches orphelines en conservant le contenu sourcé |
@@ -162,6 +163,12 @@ triazole/strobilurine. Aucun essai sur manioc n'a donné de résultat correct.
   ML-02 n'est **pas** résolue pour autant : le critère reste la mesure sur les
   photos du Togo (`13_evaluer_terrain.py`), puis l'essai au champ sur manioc
   avec cet APK.
+
+  **Filet du 11 décembre 2026** : l'agriculteur déclare la plante avant la
+  photo, et une réponse d'une autre culture devient un refus (UI-03,
+  [ADR 0002](decisions/0002-declaration-de-culture.md)). Il ne change ni le
+  modèle ni la mesure ci-dessous, et ne résout pas ML-02 : il ne protège que
+  l'agriculteur qui déclare correctement sa plante.
 
   **Mesure terrain, 10 décembre 2026** (`13_evaluer_terrain.py` sur le poste
   du porteur de projet, modèle `9855aca2`, aucune photo du Togo vue à
@@ -485,6 +492,34 @@ ci-dessous.
   des services vocaux) et le tableau de bord, qui reçoit un refus synchronisé
   avec le libellé « Culture non reconnue » comme n'importe quel diagnostic ;
   aucune statistique de l'application mobile ne compte les maladies.
+
+- **UI-03 (11 décembre 2026, filet livré, P1 jusqu'à l'essai sur
+  téléphone)** : en attendant un modèle qui refuse vraiment les autres cultures
+  (ML-02), l'agriculteur choisit « Tomate », « Maïs » ou « Autre plante » avant
+  la photo ([ADR 0002](decisions/0002-declaration-de-culture.md)). « Autre
+  plante » affiche le refus sans photo ni inférence, et rien n'est enregistré.
+  Pour la tomate ou le maïs, `decideOutcome`
+  (`lib/features/diagnosis/domain/entities/crop_declaration.dart`) transforme
+  en refus tout label `Tomato___*` / `Corn___*` d'une autre culture que celle
+  déclarée : « La photo ne ressemble pas à une feuille de maïs. Reprenez la
+  photo d'une feuille seule… », sans maladie, confiance, gravité ni traitement,
+  à l'écran comme à la voix. Ce n'est pas un détecteur de culture : la culture
+  vient de l'agriculteur, jamais d'une sortie du modèle ; le modèle et les
+  seuils sont inchangés. La déclaration est le champ Hive nullable 12
+  (`declaredCropKey`) ; un enregistrement écrit par l'ancien adaptateur se
+  relit sans déclaration (testé). Un refus pour non-correspondance est gardé
+  dans l'historique local (« Aucun diagnostic : photo à reprendre ») avec la
+  réponse réelle du modèle, mais **n'est pas synchronisé** : le serveur ne
+  connaît pas la déclaration (DATA-01) et lirait une maladie jamais montrée.
+  37 tests (`crop_declaration_test.dart`, `crop_selector_test.dart`) ; 11
+  échouent si la règle de non-correspondance est neutralisée (vérifié).
+  Limites : du manioc déclaré « Maïs » et lu « Helminthosporiose du maïs »
+  reçoit toujours ce diagnostic — le faux diagnostic d'origine n'est évité que
+  si l'agriculteur répond juste ; une erreur à l'intérieur de la bonne culture
+  et une image sans feuille (ML-06) ne sont pas couvertes ; les messages
+  n'existent qu'en français. Non vérifié : rendu sur téléphone, lisibilité des
+  emojis sur les appareils du terrain, compréhension du choix par des
+  agriculteurs peu lettrés. ML-02 reste non résolue.
 
 - **KB-01 (P2, non résolue)** : `assets/data/diseases_knowledge.json` contient
   46 fiches. 14 correspondent aux classes du modèle actif ; une,

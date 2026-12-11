@@ -231,6 +231,19 @@ septoriose, acariens, tache cible, TYLCV, mosaïque, sain.
 > classe de rejet, pas par un seuil. Il n'existe plus de classe
 > `Background_without_leaves` ni de rejet « image inutilisable » dans le code.
 
+> **La plante déclarée par l'agriculteur (depuis le 11 décembre 2026).** Avant
+> la photo, l'agriculteur choisit « Tomate », « Maïs » ou « Autre plante »
+> (`CropSelector`, écran caméra). « Autre plante » affiche le refus sans photo
+> ni inférence. Pour la tomate ou le maïs, `decideOutcome`
+> (`lib/features/diagnosis/domain/entities/crop_declaration.dart`) transforme
+> en refus un label `Tomato___*` / `Corn___*` d'une autre culture que celle
+> déclarée (« La photo ne ressemble pas à une feuille de maïs… »), sans
+> maladie, confiance ni traitement ; sinon le résultat du modèle est inchangé.
+> Ce n'est pas un détecteur de culture : la culture vient de l'agriculteur,
+> jamais d'une sortie du modèle. Le filet ne protège pas d'une mauvaise
+> déclaration. Voir l'ADR `docs/decisions/0002-declaration-de-culture.md` et
+> UI-03 dans `docs/technical-debt.md`.
+
 ### 4.2 ModelProfile & ModelCatalog
 
 **Fichier** : `lib/core/ml/model_manager.dart`
@@ -732,18 +745,20 @@ class DiagnosisProvider extends ChangeNotifier {
 | `autoSpeakEnabled` | `bool` | Lecture automatique activée (défaut : true) |
 | `validationRequested` | `bool` | L'utilisateur a déclenché le partage WhatsApp |
 
-**Flux de `analyzeImage(imagePath)`** :
+**Flux de `analyzeImage(imagePath, declaredCrop: …)`** :
 1. Statut → `loading`, notifier les listeners
 2. Appel `repository.analyzeImage(imagePath)`
 3. En cas de succès :
-   a. Chercher `diseaseInfo` par `rawModelLabel` dans la base de connaissances
-   b. Si langue `'ee'` et traduction en cache : appliquer `withPlainExplanationOverride`
-   c. Construire `DiagnosisExplanation` via `DiagnosisExplanationBuilder`
-   d. Persister le diagnostic dans Hive (`historyRepository.saveLocally`)
-   e. Ajouter à la file de sync Supabase (`syncService`)
+   a. Appliquer la plante déclarée (`applyCropDeclaration`) : une culture du label qui ne correspond pas devient un refus
+   b. Chercher `diseaseInfo` par `rawModelLabel` dans la base de connaissances ; pour tout refus, la fiche de rejet `Autre___hors_perimetre`
+   c. Si langue `'ee'` et traduction en cache : appliquer `withPlainExplanationOverride`
+   d. Construire `DiagnosisExplanation` via `DiagnosisExplanationBuilder`
+   e. Selon `persistenceFor` : diagnostic et refus du modèle → Hive puis file de sync Supabase ; refus pour non-correspondance → Hive seulement
    f. Notifier les listeners (statut → `success`)
    g. Si `autoSpeakEnabled` : appeler `voiceService.speak(explanation.plainText)`
    h. Si langue `'ee'` et pas de cache NLLB : lancer `_fetchNllbBackground()` (fire-and-forget)
+
+`showOtherCropRefusal()` (plante déclarée « Autre plante ») construit le refus sans photo ni inférence, l'affiche et le lit, sans rien enregistrer.
 
 **API TTS exposée aux widgets** :
 
@@ -760,8 +775,8 @@ void setAutoSpeakEnabled(bool enabled)
 
 | Fichier | Route | Rôle |
 |---|---|---|
-| `camera_page.dart` | `/camera` | Capture ou import de photo |
-| `result_page.dart` | `/result` | Affichage du diagnostic |
+| `camera_page.dart` | `/camera` | Choix de la plante (`CropSelector`), puis capture ou import de photo |
+| `result_page.dart` | `/result` | Affichage du diagnostic ou du refus |
 | `history_page.dart` | `/history` | Historique des diagnostics |
 
 **Widgets clés dans `result_widgets.dart`** :
@@ -798,7 +813,7 @@ Le message formaté inclut : numéro de l'expert, nom de la maladie, fiabilité 
 
 ### Camera (`features/camera/`)
 
-Utilise `camera` (prévisualisation live) et `image_picker` (import depuis galerie). Navigue vers `/result` en passant le chemin local de l'image.
+Affiche d'abord `CropSelector` : trois grands boutons « Tomate », « Maïs », « Autre plante », avec la question lue à voix haute sur demande. La caméra n'est demandée qu'après le choix de la tomate ou du maïs ; le bouton retour ramène au choix. Utilise ensuite `camera` (prévisualisation live) et `image_picker` (import depuis galerie). Navigue vers `/result` avec une `DiagnosisRequest` : plante déclarée et chemin local de l'image, ou plante déclarée seule pour « Autre plante ».
 
 ### Home (`features/home/`)
 
@@ -895,7 +910,7 @@ Flags booléens simples pour activer/désactiver des fonctionnalités en runtime
 /                          ← HomePage  ┐
 /history                   ← HistoryPage ┘ ← ShellRoute (BottomNavBar)
 /camera                    ← CameraPage (navigation modale, hors shell)
-/result                    ← ResultPage (extra: imagePath String)
+/result                    ← ResultPage (extra: DiagnosisRequest, plante déclarée + image)
 /advice                    ← CropAdviceListPage
 /advice/:cropId            ← CropDetailPage
 /checkout                  ← CheckoutPage (extra: TreatmentProduct)
