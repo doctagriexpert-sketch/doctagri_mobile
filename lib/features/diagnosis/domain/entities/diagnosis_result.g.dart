@@ -29,13 +29,14 @@ class DiagnosisResultAdapter extends TypeAdapter<DiagnosisResult> {
       validationStatus: fields[9] as String?,
       rawModelLabel: fields[10] as String?,
       pendingSync: fields[11] as bool,
+      declaredCropKey: fields[12] as String?,
     );
   }
 
   @override
   void write(BinaryWriter writer, DiagnosisResult obj) {
     writer
-      ..writeByte(12)
+      ..writeByte(13)
       ..writeByte(0)
       ..write(obj.label)
       ..writeByte(1)
@@ -59,7 +60,9 @@ class DiagnosisResultAdapter extends TypeAdapter<DiagnosisResult> {
       ..writeByte(10)
       ..write(obj.rawModelLabel)
       ..writeByte(11)
-      ..write(obj.pendingSync);
+      ..write(obj.pendingSync)
+      ..writeByte(12)
+      ..write(obj.declaredCropKey);
   }
 
   @override

@@ -1,3 +1,4 @@
+import '../entities/crop_declaration.dart';
 import '../entities/diagnosis_result.dart';
 import '../entities/disease_info.dart';
 
@@ -47,7 +48,18 @@ class DiagnosisExplanationBuilder {
         result.diseaseName ??
         result.label;
 
-    if (result.isOutOfScope) {
+    final outcome = result.outcome;
+    if (outcome == DiagnosisOutcome.cropMismatch ||
+        outcome == DiagnosisOutcome.declaredOutOfScope) {
+      return _buildDeclarationRefusal(
+        result: result,
+        info: info,
+        langCode: langCode,
+        outcome: outcome,
+      );
+    }
+
+    if (outcome == DiagnosisOutcome.modelRefusal) {
       return _buildRefusal(
         result: result,
         info: info,
@@ -125,6 +137,45 @@ class DiagnosisExplanationBuilder {
 
     return DiagnosisExplanation(
       plainText: _normalize(plain.toString()),
+      detailedText: _normalize(detailed.toString()),
+      langCode: langCode,
+    );
+  }
+
+  /// Refus décidé par la déclaration de l'agriculteur : non-correspondance
+  /// entre la culture déclarée et le label du modèle, ou autre plante
+  /// déclarée. Le texte vient du résultat ([applyCropDeclaration],
+  /// [otherCropRefusal]), jamais du nom de la fiche : une fiche de maladie
+  /// passée ici par erreur ne doit pas faire entendre une maladie. Seule la
+  /// fiche de rejet complète la version détaillée.
+  DiagnosisExplanation _buildDeclarationRefusal({
+    required DiagnosisResult result,
+    required DiseaseInfo? info,
+    required String langCode,
+    required DiagnosisOutcome outcome,
+  }) {
+    final title = result.diseaseName ?? result.label;
+    final message = result.diseaseDescription ?? '';
+    final plain = message.isEmpty ? '$title.' : '$title. $message';
+
+    final detailed = StringBuffer('$plain ');
+    if (info != null && info.modelLabel == kRejectionModelLabel) {
+      final steps = info.treatments.isNotEmpty
+          ? info.treatments.first.steps
+          : const <String>[];
+      for (final step in steps) {
+        detailed.write(step.endsWith('.') ? '$step ' : '$step. ');
+      }
+      // Les conseils de prise de vue n'ont de sens que s'il y a une photo
+      // à reprendre.
+      if (outcome == DiagnosisOutcome.cropMismatch &&
+          info.prevention.isNotEmpty) {
+        detailed.write('${info.prevention.join('. ')}.');
+      }
+    }
+
+    return DiagnosisExplanation(
+      plainText: _normalize(plain),
       detailedText: _normalize(detailed.toString()),
       langCode: langCode,
     );
