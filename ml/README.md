@@ -230,6 +230,19 @@ critère de ML-02), et les vrais maïs et tomates diagnostiqués, refusés à to
 ou confondus. Les photos vues à l'entraînement sont écartées d'après le
 `repartition.json` du modèle. À lancer avant d'embarquer un modèle.
 
+### Préparer de nouvelles photos de terrain pour l'étiquetage
+
+```
+py -3.12 ml/pipeline/14_preparer_photos_terrain.py "C:/chemin/Photos_Terrain"
+py -3.12 ml/pipeline/14_preparer_photos_terrain.py "C:/chemin/Photos_Terrain" --zip
+```
+
+Sans option, décrit le dossier (photos par sous-dossier, formats, HEIC).
+Avec `--zip`, écrit `ml/datasets/photos_terrain_640.zip` : photos orientées
+selon l'EXIF, réduites à 640 px, arborescence conservée, doublons exacts
+écartés, `manifeste.csv` reliant chaque image à son original. C'est l'archive
+à faire étiqueter par culture avant de l'ajouter à `field_labels.csv`.
+
 ### 2. Téléverser dans Colab
 
 | Fichier | Chemin attendu dans Colab | Obligatoire |
