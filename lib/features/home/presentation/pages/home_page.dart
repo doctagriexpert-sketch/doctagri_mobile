@@ -406,6 +406,14 @@ class _HomePageState extends State<HomePage> {
             ),
           ],
         ),
+        Gaps.v7,
+        Center(
+          child: TextButton.icon(
+            onPressed: () => context.push('/a-propos'),
+            icon: const Icon(Icons.info_outline, size: 18),
+            label: const Text('À propos et sources des données'),
+          ),
+        ),
       ],
     );
   }

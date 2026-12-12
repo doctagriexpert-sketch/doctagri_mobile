@@ -5,7 +5,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:tflite_flutter/tflite_flutter.dart';
 
-import 'culture_detector.dart';
 import 'image_preprocessor.dart';
 
 /// Applique une calibration de température puis softmax sur des logits.
@@ -166,23 +165,6 @@ class ModelProfile {
 /// 3. Ajouter les entrées de connaissances correspondantes dans
 ///    `assets/data/diseases_knowledge.json`
 class ModelCatalog {
-  /// Profil du modèle manioc, **désactivé** (focus app = cultures
-  /// maraîchères, cf. choix produit). Il N'EST PAS dans [all], donc
-  /// [ModelManager] ne le charge pas. La const et le fichier `.tflite`
-  /// sont conservés : pour le réactiver, il suffit de le rajouter à
-  /// [all]. Le manioc n'étant aucune des cultures cibles, le garder
-  /// actif ne ferait que ré-introduire le faux positif "cassava gagne
-  /// sur une photo de tomate" décrit dans l'audit (C3).
-  static const ModelProfile cassava = ModelProfile(
-    id: 'cassava',
-    displayName: 'Manioc (spécialisé)',
-    assetPath: 'assets/models/model.tflite',
-    labelsAssetPath: 'assets/models/labels.txt',
-    inputSize: 224,
-    cultures: ['Manioc'],
-    outputsProbabilities: true,
-  );
-
   static const ModelProfile plantVillage = ModelProfile(
     id: 'plantvillage',
     displayName: 'Tomate et maïs',
@@ -196,9 +178,11 @@ class ModelCatalog {
   /// Profil par défaut. Le modèle multi-cultures couvre plus de cas.
   static const ModelProfile defaultProfile = plantVillage;
 
-  /// Modèles effectivement chargés au démarrage. `cassava` en est exclu
-  /// (désactivé, cf. doc ci-dessus). Pour le réactiver : `[plantVillage,
-  /// cassava]`.
+  /// Modèles effectivement chargés au démarrage.
+  ///
+  /// Un seul modèle est chargé, et le pipeline de diagnostic n'en exécute
+  /// qu'un : il n'y a plus de fusion ni d'arbitrage entre modèles. Ajouter
+  /// une entrée ici ne suffirait donc pas à faire voter un second modèle.
   static const List<ModelProfile> all = [plantVillage];
 
   static ModelProfile? findById(String id) {
@@ -215,29 +199,13 @@ class LoadedModel {
   final Interpreter interpreter;
   final List<String> labels;
 
-  /// Préfixes anglais des labels du modèle (ex. {'Tomato', 'Apple'} pour
-  /// plantvillage, {'Cassava'} pour cassava). Utilisé par le
-  /// [CultureDetector] pour décider si un modèle est pertinent pour
-  /// une image dont la culture est détectée. Calculé une fois au
-  /// chargement à partir de [labels].
-  final Set<String> domainPrefixes;
-
   LoadedModel({
     required this.profile,
     required this.interpreter,
     required this.labels,
-  }) : domainPrefixes = _computeDomainPrefixes(labels);
+  });
 
   void dispose() => interpreter.close();
-
-  static Set<String> _computeDomainPrefixes(List<String> labels) {
-    final prefixes = <String>{};
-    for (final label in labels) {
-      final p = extractCultureFromLabel(label);
-      if (p != null) prefixes.add(p);
-    }
-    return prefixes;
-  }
 }
 
 /// Gestionnaire central des modèles ML.

@@ -1,9 +1,34 @@
 """
-Construit les entrées de la base de connaissances pour le modèle
-PlantVillage (39 classes) et les fusionne avec le JSON existant.
+Construit les 39 entrées de la base de connaissances du jeu PlantVillage et
+les fusionne avec le JSON existant.
+
+ÉTAT AU 8 DÉCEMBRE 2026 — générateur historique, à ne plus lancer sans raison.
+
+Ce script a produit la première version des fiches. Depuis, celles-ci ont été
+corrigées et sourcées à la main (conseils phytosanitaires revus pour le Togo,
+champs commerciaux retirés, traductions ee/kab retirées faute de relecture par
+un locuteur natif). Mesuré le 8 décembre 2026 : relancer la fusion n'ajoute
+AUCUNE fiche — les 39 sont déjà là — et écrase `symptoms`, `treatments`,
+`products`, `prevention`, `source` et `plain_explanation_i18n` sur les 39,
+annulant ce travail. Le script refuse donc d'écrire par défaut ; il faut
+`--ecraser-les-fiches-corrigees` pour le forcer.
+
+Deux autres points à savoir avant de s'en servir :
+
+  - il réécrirait une fiche `Background_without_leaves`, classe qui n'existe
+    dans aucun modèle embarqué depuis le 8 décembre 2026
+    (docs/technical-debt.md, ML-03) ;
+  - les 39 classes PlantVillage n'ont rien à voir avec les 14 classes du
+    modèle actif `assets/models/tomate_mais/`. Ces fiches couvrent des
+    cultures que l'application ne diagnostique pas (KB-01).
+
+Le fichier était par ailleurs non importable du 24 novembre au 8 décembre
+2026 : une queue de fiche orpheline laissée par le commit 44167ac provoquait
+une IndentationError. Corrigé.
 
 Usage:
-    py -3.12 ml/build_plantvillage_knowledge.py
+    py -3.12 ml/build_plantvillage_knowledge.py                              # vérifie seulement
+    py -3.12 ml/build_plantvillage_knowledge.py --ecraser-les-fiches-corrigees
 
 Le script :
   - charge `assets/data/diseases_knowledge.json`
@@ -666,14 +691,6 @@ ENTRIES.append(make_entry(
         "kab": "Agblɛ ƒe dɔ legble. Wɔ dɔ kple ayi ƒe eve. Bia gblenɔla.",
     },
 ))
-        "kab": "Atsɔ̃ legble ɣi-yibɔ ɖe lãme. Sesẽ ŋutɔ.",
-    },
-    i18n_plain={
-        "fr": "Maladie grave du maïs. Longues taches en cigare. Brûler résidus et traiter au cuivre.",
-        "ee": "Agblɛ ƒe dɔ sesẽ. Atsɔ̃ legble. Tɔ dzo ɣe, wɔ dɔ.",
-        "kab": "Agblɛ ƒe dɔ sesẽ. Atsɔ̃ legble. Tɔ dzo ɣe, wɔ dɔ.",
-    },
-))
 
 ENTRIES.append(healthy(
     "Corn___healthy", "Maïs",
@@ -905,7 +922,7 @@ for label, culture, dn, desc, sev in GENERIC_FRUITS:
     ))
 
 
-def merge():
+def merge(ecraser: bool = False):
     if not KNOWLEDGE_PATH.exists():
         print(f"❌ Pas de fichier de connaissances à {KNOWLEDGE_PATH}")
         sys.exit(1)
@@ -913,6 +930,33 @@ def merge():
         existing = json.load(f)
 
     by_label = {e["model_label"]: e for e in existing}
+
+    # Compter avant d'écrire : ajouter une fiche absente est sans risque,
+    # écraser une fiche corrigée à la main en est un (voir le docstring).
+    a_ajouter = [e for e in ENTRIES if e["model_label"] not in by_label]
+    a_ecraser = []
+    for entry in ENTRIES:
+        ancien = by_label.get(entry["model_label"])
+        if ancien is None:
+            continue
+        champs = [c for c, v in entry.items() if c in ancien and ancien[c] != v]
+        if champs:
+            a_ecraser.append((entry["model_label"], champs))
+
+    print(f"Fiches du script : {len(ENTRIES)}")
+    print(f"Fiches absentes de la base, qui seraient ajoutées : {len(a_ajouter)}")
+    print(f"Fiches existantes dont des champs seraient écrasés : {len(a_ecraser)}")
+    for label, champs in a_ecraser:
+        print(f"   {label} -> {', '.join(champs)}")
+
+    if a_ecraser and not ecraser:
+        print()
+        print("Rien n'a été écrit. Ces fiches ont été corrigées et sourcées à la")
+        print("main après la génération initiale : les réécrire depuis ce script")
+        print("annulerait ce travail. Relancer avec --ecraser-les-fiches-corrigees")
+        print("si c'est bien l'intention.")
+        return
+
     added = 0
     updated = 0
     for entry in ENTRIES:
@@ -932,4 +976,13 @@ def merge():
 
 
 if __name__ == "__main__":
-    merge()
+    import argparse
+
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[1])
+    parser.add_argument(
+        "--ecraser-les-fiches-corrigees",
+        dest="ecraser",
+        action="store_true",
+        help="Autorise la réécriture des fiches déjà corrigées à la main",
+    )
+    merge(ecraser=parser.parse_args().ecraser)

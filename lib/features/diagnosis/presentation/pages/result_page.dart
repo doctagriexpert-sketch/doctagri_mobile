@@ -10,15 +10,16 @@ import '../../../../core/constants/colors.dart';
 import '../../../../core/constants/spacing.dart';
 import '../../../../core/constants/radius.dart';
 import '../../../../core/constants/typography.dart';
+import '../../domain/entities/crop_declaration.dart';
 import '../../domain/entities/diagnosis_result.dart';
 import '../../domain/entities/disease_info.dart';
 import '../providers/diagnosis_provider.dart';
 import '../widgets/result_widgets.dart';
 
 class ResultPage extends StatefulWidget {
-  final String imagePath;
+  final DiagnosisRequest request;
 
-  const ResultPage({super.key, required this.imagePath});
+  const ResultPage({super.key, required this.request});
 
   @override
   State<ResultPage> createState() => _ResultPageState();
@@ -29,7 +30,17 @@ class _ResultPageState extends State<ResultPage> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      context.read<DiagnosisProvider>().analyzeImage(widget.imagePath);
+      final provider = context.read<DiagnosisProvider>();
+      final imagePath = widget.request.imagePath;
+      if (imagePath == null) {
+        // « Autre plante » : pas de photo, pas d'inférence.
+        provider.showOtherCropRefusal();
+      } else {
+        provider.analyzeImage(
+          imagePath,
+          declaredCrop: widget.request.declaredCrop,
+        );
+      }
     });
   }
 
@@ -52,8 +63,10 @@ class _ResultPageState extends State<ResultPage> {
             padding: Spacing.pagePadding,
             child: Column(
               children: [
-                _buildImagePreview(),
-                Gaps.v34,
+                if (widget.request.imagePath != null) ...[
+                  _buildImagePreview(widget.request.imagePath!),
+                  Gaps.v34,
+                ],
                 _buildContent(provider),
               ],
             ),
@@ -133,11 +146,11 @@ class _ResultPageState extends State<ResultPage> {
 
   // ─────────────────────────────────────────────────────────────────────────
 
-  Widget _buildImagePreview() {
+  Widget _buildImagePreview(String imagePath) {
     return ClipRRect(
       borderRadius: AppRadius.cardMain,
       child: Image.file(
-        File(widget.imagePath),
+        File(imagePath),
         height: 220,
         width: double.infinity,
         fit: BoxFit.cover,

@@ -67,8 +67,22 @@ OPEN_WEATHER_API_KEY=<optional>
   déployer en prod sans gateway réelle.
 - **Vidéos YouTube externes** : les capsules conseils pointent vers des URLs YouTube publiques.
   Nécessite connexion internet ; certaines vidéos peuvent être géo-bloquées.
-- **Modèle TFLite 6 classes** : le modèle déployé ne couvre que 6 classes (les 20 labels de
-  `labels.txt` ne sont pas tous actifs). Voir la memory projet pour détails.
+- **Modèle TFLite, tomate et maïs uniquement** : le modèle déployé
+  (`assets/models/tomate_mais/`) ne diagnostique que la tomate et le maïs. Sur
+  une autre plante il peut répondre « Culture non reconnue », mais ce refus est
+  sûr mais peu utile au champ : il refuse les autres plantes, mais aussi la
+  plupart des vraies feuilles de tomate et de maïs photographiées au champ
+  (ML-07), et une photo sans feuille peut encore recevoir une maladie. Pour une
+  démonstration, utiliser des feuilles détachées, bien éclairées, sur fond uni. Pour une démonstration, ne montrer
+  que des feuilles de tomate et de maïs, et présenter tout autre résultat comme
+  non garanti. Voir ML-02, ML-05 et ML-06 dans
+  [la dette technique](technical-debt.md). Depuis le 11 décembre 2026,
+  l'application demande la plante avant la photo : choisir « Autre plante »
+  pour tout ce qui n'est ni tomate ni maïs affiche un refus sans analyse, et
+  une feuille dont la culture ne correspond pas au choix est refusée (voir
+  [l'ADR 0002](decisions/0002-declaration-de-culture.md)). La mention de `labels.txt` et d'un
+  modèle à 6 classes dans les versions précédentes de ce fichier concernait
+  l'ancien modèle manioc, retiré du dépôt le 8 décembre 2026.
 - **Open-Meteo** : pas de rate-limit contract ; pour la prod envisager un cache côté serveur.
 - **Géoloc** : requiert permission utilisateur runtime ; fallback = coordonnées par défaut
   d'une région agricole témoin si refus.

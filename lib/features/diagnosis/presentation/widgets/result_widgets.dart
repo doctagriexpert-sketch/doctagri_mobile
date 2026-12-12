@@ -9,6 +9,7 @@ import '../../../../core/constants/radius.dart';
 import '../../../../core/constants/typography.dart';
 import '../../../../core/services/language_service.dart';
 import '../../../../core/services/voice_service.dart';
+import '../../domain/entities/crop_declaration.dart';
 import '../../domain/entities/diagnosis_explanation.dart';
 import '../../domain/entities/diagnosis_result.dart';
 import '../../domain/entities/disease_info.dart';
@@ -221,6 +222,31 @@ class SuccessState extends StatelessWidget {
         result.diseaseDescription ??
         '';
 
+    // Refus : un écran à part. Le parcours « maladie » afficherait une
+    // confiance, « Correspondance forte », une section Traitements et
+    // l'envoi à l'expert d'une « maladie détectée » — un refus présenté
+    // comme un diagnostic (UI-02). Un refus décidé par la déclaration de
+    // l'agriculteur porte son propre texte : la fiche de rejet parle d'une
+    // photo « ni tomate ni maïs », ce que le modèle n'a pas dit ici.
+    if (result.isRefusal) {
+      final ownText = result.outcome != DiagnosisOutcome.modelRefusal;
+      return OutOfScopeResult(
+        result: result,
+        diseaseInfo: diseaseInfo,
+        explanation: explanation,
+        title: ownText ? result.diseaseName ?? result.label : localizedName,
+        // Le message propre est déjà la carte d'explication : ne pas
+        // l'afficher deux fois.
+        description: !ownText
+            ? localizedDescription
+            : explanation == null
+            ? result.diseaseDescription ?? ''
+            : '',
+        onRetakePhoto: onRetakePhoto,
+        onReset: onReset,
+      );
+    }
+
     return Column(
       children: [
         DiagnosisCard(
@@ -326,6 +352,172 @@ class SuccessState extends StatelessWidget {
                 style: TextStyle(color: AppColors.primary, fontSize: 16),
               ),
             ],
+          ),
+        ),
+        Gaps.v21,
+      ],
+    );
+  }
+}
+
+/// Écran d'un refus ([DiagnosisResult.isRefusal]) : classe de rejet du
+/// modèle, culture qui ne correspond pas à la plante déclarée, ou autre
+/// plante déclarée.
+///
+/// Ce qu'il montre : que DoctAgri ne se prononce pas, pourquoi, comment
+/// reprendre la photo si c'est bien une tomate ou un maïs, et vers qui se
+/// tourner pour une autre culture. Ce qu'il ne montre jamais : un pourcentage
+/// de confiance, un nom de maladie, un traitement, un produit.
+class OutOfScopeResult extends StatelessWidget {
+  final DiagnosisResult result;
+  final DiseaseInfo? diseaseInfo;
+  final DiagnosisExplanation? explanation;
+  final String title;
+  final String description;
+  final VoidCallback onRetakePhoto;
+  final VoidCallback onReset;
+
+  const OutOfScopeResult({
+    super.key,
+    required this.result,
+    this.diseaseInfo,
+    this.explanation,
+    required this.title,
+    required this.description,
+    required this.onRetakePhoto,
+    required this.onReset,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    // Seule la fiche de rejet nourrit cet écran : une fiche de maladie
+    // passée par erreur n'y ferait jamais apparaître un traitement.
+    final sheet = diseaseInfo?.modelLabel == kRejectionModelLabel
+        ? diseaseInfo
+        : null;
+    final steps = sheet != null && sheet.treatments.isNotEmpty
+        ? sheet.treatments.first.steps
+        : const <String>[];
+    // « Autre plante » : aucune photo n'a été prise, rien à reprendre.
+    final noPhoto = result.outcome == DiagnosisOutcome.declaredOutOfScope;
+    final tips = noPhoto
+        ? const <String>[]
+        : sheet?.prevention ?? const <String>[];
+    final subtitle = result.outcome == DiagnosisOutcome.cropMismatch
+        ? 'La photo ne correspond pas à la plante choisie.'
+        : 'DoctAgri diagnostique seulement la tomate et le maïs.';
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          key: const Key('out-of-scope-card'),
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: AppColors.primary.withAlpha(18),
+            borderRadius: AppRadius.medium,
+            border: Border.all(
+              color: AppColors.primary.withAlpha(90),
+              width: 1.5,
+            ),
+          ),
+          child: Row(
+            children: [
+              const Icon(
+                Icons.help_outline,
+                color: AppColors.primary,
+                size: 36,
+              ),
+              Gaps.h14,
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'AUCUN DIAGNOSTIC',
+                      style: TextStyle(
+                        color: AppColors.bark.withAlpha(150),
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        letterSpacing: 0.5,
+                      ),
+                    ),
+                    Text(
+                      title,
+                      style: const TextStyle(
+                        color: AppColors.primary,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    Gaps.v5,
+                    Text(
+                      subtitle,
+                      style: TextStyle(
+                        color: AppColors.bark.withAlpha(170),
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        Gaps.v14,
+        if (explanation != null) ...[
+          PlainExplanationCard(explanation: explanation!),
+          Gaps.v11,
+        ],
+        VoiceControls(
+          result: result,
+          diseaseInfo: diseaseInfo,
+          explanation: explanation,
+        ),
+        Gaps.v21,
+        if (description.isNotEmpty) ...[
+          DescriptionCard(description: description),
+          Gaps.v21,
+        ],
+        if (steps.isNotEmpty) ...[
+          SectionHeader(title: 'Que faire ?', icon: Icons.lightbulb_outline),
+          Gaps.v11,
+          PreventionCard(prevention: steps),
+          Gaps.v21,
+        ],
+        if (tips.isNotEmpty) ...[
+          SectionHeader(
+            title: 'Pour une photo réussie',
+            icon: Icons.photo_camera,
+          ),
+          Gaps.v11,
+          PreventionCard(prevention: tips),
+          Gaps.v21,
+        ],
+        ElevatedButton.icon(
+          onPressed: onRetakePhoto,
+          icon: Icon(noPhoto ? Icons.eco : Icons.camera_alt),
+          label: Text(
+            noPhoto ? 'Choisir une autre plante' : 'Reprendre une photo',
+          ),
+          style: ElevatedButton.styleFrom(
+            backgroundColor: AppColors.primary,
+            foregroundColor: Colors.white,
+            padding: const EdgeInsets.symmetric(vertical: 14),
+            shape: RoundedRectangleBorder(borderRadius: AppRadius.large),
+          ),
+        ),
+        Gaps.v11,
+        OutlinedButton(
+          onPressed: onReset,
+          style: OutlinedButton.styleFrom(
+            side: const BorderSide(color: AppColors.primary, width: 1.5),
+            padding: const EdgeInsets.symmetric(vertical: 14),
+            shape: RoundedRectangleBorder(borderRadius: AppRadius.large),
+          ),
+          child: Text(
+            "Retour à l'accueil",
+            style: TextStyle(color: AppColors.primary, fontSize: 16),
           ),
         ),
         Gaps.v21,
@@ -543,19 +735,29 @@ class ConfidenceExplanation extends StatelessWidget {
     final Color color;
     final IconData icon;
 
+    // La confiance affichee est une probabilite softmax CALCULEE SUR LES
+    // SEULES CLASSES TOMATE ET MAIS du modele. Elle dit laquelle de ces
+    // maladies ressemble le plus a l'image, jamais si la plante relevait du
+    // perimetre. Un chiffre eleve sur une plante hors perimetre reste eleve :
+    // le presenter comme une "fiabilite" (ancienne formulation, avec une
+    // coche verte) transformait une erreur en certitude affichee.
     if (confidence > 0.7) {
-      title = 'Résultat fiable';
-      message = 'L\'IA est très confiante dans ce diagnostic.';
-      color = AppColors.healthy;
-      icon = Icons.verified;
-    } else if (confidence > 0.4) {
-      title = 'Résultat modéré';
+      title = 'Correspondance forte';
       message =
-          'Le diagnostic est probable mais pourrait nécessiter une confirmation.';
+          "Parmi les maladies de la tomate et du maïs que l'IA connaît, "
+          "c'est celle qui ressemble le plus à la photo. Ce n'est pas une "
+          "garantie : l'IA ne sait pas reconnaître les autres cultures.";
+      color = AppColors.healthy;
+      icon = Icons.insights;
+    } else if (confidence > 0.4) {
+      title = 'Correspondance moyenne';
+      message =
+          "Le diagnostic est incertain. Faites-le confirmer par un agent "
+          "agricole avant d'acheter ou d'appliquer un traitement.";
       color = AppColors.warning;
       icon = Icons.warning_amber;
     } else {
-      title = 'Résultat incertain';
+      title = 'Correspondance faible';
       message =
           'Prenez une nouvelle photo avec:\n• Meilleur éclairage\n• Feuille bien centrée\n• Image nette';
       color = AppColors.danger;

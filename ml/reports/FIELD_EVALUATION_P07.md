@@ -5,6 +5,27 @@
 **Évaluateur / Mentor cible** : Uriel Nguefack Yefou (YULCOM Technologies)  
 **Modèle évalué** : `assets/models/plantvillage/model_int8.tflite` (EfficientNet-B0 INT8, 160x160)  
 
+> **Document historique — ne pas lire comme l'état actuel.** Note ajoutée le
+> 8 décembre 2026.
+>
+> Le modèle évalué ici a été retiré du dépôt (`docs/technical-debt.md`,
+> ML-03) ; le modèle embarqué est désormais `assets/models/tomate_mais/`
+> (14 classes, float32). Deux réserves de méthode sur les chiffres ci-dessous,
+> découvertes après coup :
+>
+> - la quatrième barrière « détection de fond » et le seuil de marge de 0,25
+>   utilisés par ce rapport ne correspondaient pas à l'application, qui
+>   applique trois barrières et une marge de 0,1. Le taux d'abstention de
+>   100 % est donc **surestimé** par rapport au comportement réel de l'app ;
+> - la colonne `in_app_catalog` du CSV source marque le manioc comme supporté
+>   alors qu'il ne l'est plus (DATA-03), ce qui déplace la répartition
+>   « dans le catalogue » / « hors catalogue ».
+>
+> Le script qui a produit ce fichier, `10_evaluate_field_accuracy.py`, a été
+> corrigé sur ces deux points et écrit désormais un rapport daté distinct : ce
+> fichier-ci n'est plus écrasé par une relance. Pour un chiffre actuel, le
+> relancer.
+
 ## 1. Synthèse Exécutive
 
 Ce rapport consigne la première évaluation rigoureuse du modèle mobile embarqué sur les photos réelles de terrain collectées au **Togo** (`data/field_photos/`), en appliquant fidèlement les barrières de décision implémentées dans l'application mobile.

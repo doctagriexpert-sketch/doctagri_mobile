@@ -1,31 +1,22 @@
 "use client";
 
 import React, { useState } from "react";
-import {
-  ClimateCreditScorer,
-  ParametricInsuranceEngine,
-  CreditEvaluationResult,
-  InsuranceClaimResult,
-} from "@/lib/simulationEngine";
+import { ParametricInsuranceEngine, InsuranceClaimResult, RotationSimulationResult } from "@/lib/simulationEngine";
+import { assessRepayment } from "@/lib/repayment";
 
 interface InstitutionalTabProps {
-  resilienceScore: number;
-  pawPercent: number;
+  rotation: RotationSimulationResult;
   regionName: string;
 }
 
-function decisionTone(code: string): "good" | "warn" | "bad" {
-  if (code === "GREEN_LIGHT") return "good";
-  if (code === "ORANGE_LIGHT") return "warn";
-  return "bad";
-}
+const MONTHS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
+const fcfa = (value: number) => `${value.toLocaleString("fr-FR")} FCFA`;
 
-export const InstitutionalTab: React.FC<InstitutionalTabProps> = ({
-  resilienceScore,
-  pawPercent,
-  regionName,
-}) => {
-  const [requestedAmount, setRequestedAmount] = useState<number>(250000);
+export const InstitutionalTab: React.FC<InstitutionalTabProps> = ({ rotation, regionName }) => {
+  // Conditions saisies par l'utilisateur : ni offre, ni taux d'une institution réelle.
+  const [amount, setAmount] = useState<number>(100000);
+  const [rate, setRate] = useState<number>(15);
+  const [share, setShare] = useState<number>(50);
   const [smapAnomaly, setSmapAnomaly] = useState<number>(-32);
   const [ecostressAnomaly, setEcostressAnomaly] = useState<number>(3.4);
   const [droughtDays, setDroughtDays] = useState<number>(16);
@@ -33,11 +24,8 @@ export const InstitutionalTab: React.FC<InstitutionalTabProps> = ({
   const [operator] = useState<string>("T-Money (Togocom)");
   const [farmerPhone] = useState<string>("+228 90 24 58 11");
 
-  const creditEval: CreditEvaluationResult = ClimateCreditScorer.evaluateLoanApplication(
-    resilienceScore,
-    pawPercent,
-    requestedAmount
-  );
+  const repayment = assessRepayment(rotation.detailsCycles, { amountFcfa: amount, annualRatePct: rate, repaymentSharePct: share });
+  const first = repayment?.[0];
 
   const insuranceResult: InsuranceClaimResult = ParametricInsuranceEngine.evaluateClaimTrigger(
     smapAnomaly,
@@ -48,75 +36,92 @@ export const InstitutionalTab: React.FC<InstitutionalTabProps> = ({
     operator
   );
 
-  const tone = decisionTone(creditEval.decisionCode);
-
   return (
     <div className="stack">
       <section className="panel">
         <div className="panel-head">
           <div>
-            <h2>Scénarios de crédit</h2>
+            <h2>Crédit d’intrants : pourra-t-on rembourser ?</h2>
             <p className="lede">
-              Règles hypothétiques pour {regionName}. Aucun organisme n’a validé ces scores,
-              aucune garantie n’est accordée.
+              Chaque saison de la rotation est rejouée sur chaque année de pluie NASA IMERG, à {regionName}.
+              L’échéance tombe le mois qui suit la récolte, le temps de vendre. Conditions saisies : aucune offre réelle.
             </p>
           </div>
-          <span className="tag">Sans garantie réelle</span>
+          <span className="tag">Revenus bruts estimés</span>
         </div>
-
-        <label className="slider-block" style={{ marginBottom: "1rem" }}>
-          <span className="slider-top">
-            <span>Montant demandé par hectare</span>
-            <strong className="num">{requestedAmount.toLocaleString("fr-FR")} FCFA</strong>
-          </span>
-          <input
-            type="range"
-            min={100000}
-            max={1000000}
-            step={25000}
-            value={requestedAmount}
-            onChange={(event) => setRequestedAmount(Number(event.target.value))}
-          />
-        </label>
-
-        <div className="figures">
-          <article>
-            <h3>Défaut de référence</h3>
-            <p className="tone-bad">{creditEval.tauxDefautHistoriquePct}%</p>
-            <p className="fine">Hypothèse fixe de 22,5 %</p>
-          </article>
-          <article>
-            <h3>Défaut simulé</h3>
-            <p className="tone-good">{creditEval.tauxDefautProjetePct}%</p>
-            <p className="fine">Écart de {creditEval.reductionRisquePct} points</p>
-          </article>
-          <article>
-            <h3>Taux proposé</h3>
-            <p>{creditEval.tauxInteretRecommandePct}%</p>
-            <p className="fine">Référence affichée : 16,5 %</p>
-          </article>
-          <article>
-            <h3>Écart théorique</h3>
-            <p>
-              {creditEval.perteFinanciereEviteeFcfa.toLocaleString("fr-FR")}
-              <span style={{ fontSize: "0.8rem", fontWeight: 500 }}> FCFA</span>
+        <div className="sliders">
+          <label>
+            <span className="slider-top">
+              <span>Montant prêté par hectare, au semis</span>
+              <strong className="num">{fcfa(amount)}</strong>
+            </span>
+            <input type="range" min={25000} max={500000} step={5000} value={amount}
+              onChange={(event) => setAmount(Number(event.target.value))} />
+          </label>
+          <label>
+            <span className="slider-top">
+              <span>Taux d’intérêt annuel</span>
+              <strong className="num">{rate.toLocaleString("fr-FR")} %</strong>
+            </span>
+            <input type="range" min={0} max={30} step={0.5} value={rate}
+              onChange={(event) => setRate(Number(event.target.value))} />
+            <span className="fine">À remplacer par le taux de votre institution.</span>
+          </label>
+          <label>
+            <span className="slider-top">
+              <span>Part de la récolte pour rembourser</span>
+              <strong className="num">{share} %</strong>
+            </span>
+            <input type="range" min={10} max={100} step={5} value={share}
+              onChange={(event) => setShare(Number(event.target.value))} />
+            <span className="fine">Hypothèse : le reste nourrit la famille et paie les autres charges.</span>
+          </label>
+        </div>
+        {repayment && first ? (
+          <>
+            <p className="decision-text">
+              <strong>{first.culture}, semé en {MONTHS[first.sowingMonth - 1]} :</strong> {fcfa(first.dueFcfa)} à rembourser
+              en {MONTHS[first.dueMonth - 1]}.{" "}
+              {first.shortfallYears.length
+                ? `La récolte n’y aurait pas suffi ${first.shortfallYears.length} ${first.shortfallYears.length > 1 ? "années" : "année"} sur ${first.years} (${first.shortfallYears.join(", ")}).`
+                : `La récolte y aurait suffi chacune des ${first.years} années.`}
             </p>
-            <p className="fine">Hypothèse non validée</p>
-          </article>
-        </div>
-
-        <div className="decision">
-          <div>
-            <h3 className={`tone-${tone}`}>{creditEval.statutCredit}</h3>
-            <p>{creditEval.avisAnalysteMifa}</p>
-          </div>
-          <div className="amount">
-            <span>Montant simulé</span>
-            <strong className="num">{creditEval.montantAccordeFcfa.toLocaleString("fr-FR")} FCFA</strong>
-          </div>
-        </div>
+            <table className="sheet">
+              <thead>
+                <tr>
+                  <th>Saison</th>
+                  <th>Culture</th>
+                  <th>Semis, récolte, échéance</th>
+                  <th>À rembourser</th>
+                  <th>Années difficiles</th>
+                  <th>Remboursable 4 années sur 5</th>
+                </tr>
+              </thead>
+              <tbody>
+                {repayment.map((cycle) => (
+                  <tr key={cycle.saison}>
+                    <td>{cycle.saison}</td>
+                    <td>{cycle.culture}</td>
+                    <td>{MONTHS[cycle.sowingMonth - 1]}, {MONTHS[cycle.harvestMonth - 1]}, {MONTHS[cycle.dueMonth - 1]}</td>
+                    <td className="num">{fcfa(cycle.dueFcfa)}</td>
+                    <td className={cycle.shortfallYears.length > cycle.years / 5 ? "tone-bad" : undefined}>
+                      {cycle.shortfallYears.length} sur {cycle.years}
+                      {cycle.shortfallYears.length ? ` (${cycle.shortfallYears.join(", ")})` : ""}
+                    </td>
+                    <td className="num">{fcfa(cycle.safeAmountFcfa)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <p className="fine">
+              Revenu brut : rendement simulé × prix, sans coût des intrants ni des autres charges. Aucun taux de défaut
+              n’est affiché : il faudrait les remboursements réels d’une institution. Aucune décision de crédit.
+            </p>
+          </>
+        ) : (
+          <p className="fine">Historique de pluie indisponible : capacité de remboursement non évaluée.</p>
+        )}
       </section>
-
       <section className="panel">
         <div className="panel-head">
           <div>

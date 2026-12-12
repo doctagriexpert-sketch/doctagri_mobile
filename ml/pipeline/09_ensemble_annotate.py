@@ -21,7 +21,9 @@ Modèles intégrés au comité (périmètre Tomate & Maïs) :
       6. HF ConvNeXt-Tiny PlantVillage (`JohnSupertramp2026/convnext-tiny-plantvillage` - 38 classes)
   - Modèle 7 (Optionnel) : Keras MobileNetV2 (38 classes, plant_disease_model.keras)
   - Modèle 8 (Optionnel) : VLM (Claude / Gemini vision ou CSV pré-généré de 08_vlm_label.py)
-  (L'ancien `PlantVillage_INT8` `model_int8.tflite` et `Cassava_FP16` ont été retirés des votants.)
+  (L'ancien `PlantVillage_INT8` `model_int8.tflite` et `Cassava_FP16` ont été retirés
+   des votants le 8 décembre 2026 : leurs fichiers ne sont plus dans le dépôt.
+   Voir docs/technical-debt.md, ML-03.)
 
 Usage :
     # 1) Annotation des photos de terrain avec les modèles TFLite + VLM CSV existant :
@@ -32,8 +34,13 @@ Usage :
     # 2) Test rapide sur 10 images :
     python 09_ensemble_annotate.py --images_dir ../../data/field_photos --max_images 10
 
-    # 3) Inclure le modèle Keras MobileNetV2 lourd en plus :
-    python 09_ensemble_annotate.py --use_keras
+    # 3) Inclure le modèle Keras MobileNetV2 lourd en plus. Il exige DEUX
+    #    fichiers absents du dépôt : les poids (~395 Mo) et la liste ordonnée
+    #    de ses 38 classes, tous deux issus de l'exécution Colab. Sans
+    #    --keras_labels le votant est ignoré avec un message explicite.
+    python 09_ensemble_annotate.py --use_keras \\
+        --keras_model /chemin/plant_disease_model.keras \\
+        --keras_labels /chemin/class_names.json
 """
 
 from __future__ import annotations
@@ -546,9 +553,13 @@ class ModelCommittee:
         use_keras: bool = False,
         use_hf: bool = True,
         vlm_csv_path: Optional[str] = None,
+        keras_model_path: Optional[str] = None,
+        keras_labels_path: Optional[str] = None,
     ):
         self.models: List[Tuple[str, Any, float]] = []  # (nom, instance/loader, temperature)
         self.vlm_cache: Dict[str, Dict[str, Any]] = {}
+        self.keras_model_path = keras_model_path
+        self.keras_labels_path = keras_labels_path
 
         # L'ancien modèle PlantVillage INT8 (model_int8.tflite) et le modèle Manioc
         # (Cassava_FP16) ont été retirés : le comité cible désormais uniquement Tomate & Maïs.
@@ -580,7 +591,8 @@ class ModelCommittee:
                 except Exception as e:
                     print(f"[!] Modèle HF {m_name} indisponible : {e}")
 
-        # 4. Modèle Keras MobileNetV2 (Optionnel - 38 classes)
+        # 4. Modèle Keras MobileNetV2 (Optionnel - 38 classes, non rejouable
+        #    sans les fichiers de l'entraînement Colab : voir _load_keras_model)
         if use_keras:
             self._load_keras_model()
 
@@ -589,9 +601,39 @@ class ModelCommittee:
             self._load_vlm_cache(vlm_csv_path)
 
     def _load_keras_model(self):
-        keras_path = REPO_ROOT / "plant_disease_model.keras"
+        """Votant optionnel Keras MobileNetV2 38 classes — NON REJOUABLE EN L'ÉTAT.
+
+        Deux fichiers lui manquent et aucun des deux n'est dans le dépôt :
+
+        1. `plant_disease_model.keras` (~395 Mo), exclu par .gitignore ;
+        2. la liste ORDONNÉE de ses 38 classes. Les versions précédentes la
+           reconstruisaient depuis `assets/models/plantvillage/class_names.json`,
+           retiré du dépôt le 8 décembre 2026 (docs/technical-debt.md, ML-03).
+           Cette liste n'est pas reconstructible depuis le dépôt : l'ordre vient
+           de `sorted(train_generator.class_indices)` dans
+           `ml/notebooks/plantvillage_training_colab.ipynb`, donc des noms de
+           dossiers du jeu PlantVillage tel que décompressé dans Colab. Deviner
+           cet ordre associerait silencieusement les probabilités aux mauvaises
+           classes.
+
+        Pour rejouer ce votant : récupérer les deux fichiers de l'exécution
+        Colab et les passer par `--keras_model` et `--keras_labels`.
+        """
+        keras_path = Path(self.keras_model_path or (REPO_ROOT / "plant_disease_model.keras"))
         if not keras_path.exists():
             print(f"[!] Fichier Keras introuvable : {keras_path}")
+            return
+        if not self.keras_labels_path:
+            print(
+                "[!] Votant Keras ignoré : --keras_labels est obligatoire depuis "
+                "le retrait de assets/models/plantvillage/class_names.json. "
+                "Fournir le class_names.json (38 classes, ordre de "
+                "l'entraînement) produit par plantvillage_training_colab.ipynb."
+            )
+            return
+        keras_labels_path = Path(self.keras_labels_path)
+        if not keras_labels_path.exists():
+            print(f"[!] Votant Keras ignoré : labels introuvables : {keras_labels_path}")
             return
         try:
             import zipfile
@@ -614,13 +656,19 @@ class ModelCommittee:
             if w_file.exists():
                 os.remove(w_file)
 
-            # Labels correspondants (38 classes triées)
-            pv_labels_path = REPO_ROOT / "assets" / "models" / "plantvillage" / "class_names.json"
-            with open(pv_labels_path, "r", encoding="utf-8") as f:
-                c39 = json.load(f)
-            c38_sorted = sorted([c for c in c39 if c != "Background_without_leaves"])
+            # Labels correspondants : la liste ORDONNÉE de l'entraînement,
+            # fournie par l'appelant. Aucun tri ni filtrage ici : réordonner
+            # décalerait les probabilités par rapport aux classes.
+            with open(keras_labels_path, "r", encoding="utf-8") as f:
+                keras_labels = [str(x) for x in json.load(f)]
+            if len(keras_labels) != 38:
+                print(
+                    f"[!] Votant Keras ignoré : {len(keras_labels)} labels fournis, "
+                    "38 attendus par cette architecture."
+                )
+                return
 
-            self.models.append(("Keras_MobileNetV2", (kmodel, c38_sorted), 1.0))
+            self.models.append(("Keras_MobileNetV2", (kmodel, keras_labels), 1.0))
             print("[+] Modèle 3 chargé avec succès !")
         except Exception as e:
             print(f"[!] Échec du chargement du modèle Keras : {e}")
@@ -724,6 +772,8 @@ def run_ensemble_annotation(
     min_agreement: int = 2,
     min_confidence: float = 0.65,
     overwrite: bool = False,
+    keras_model: Optional[str] = None,
+    keras_labels: Optional[str] = None,
 ) -> Dict[str, Any]:
     images_path = Path(images_dir)
     if not images_path.exists():
@@ -744,7 +794,13 @@ def run_ensemble_annotation(
     print(f" Fichier de sortie : {output_csv}")
     print(f"{'='*70}\n")
 
-    committee = ModelCommittee(use_keras=use_keras, use_hf=use_hf, vlm_csv_path=vlm_csv)
+    committee = ModelCommittee(
+        use_keras=use_keras,
+        use_hf=use_hf,
+        vlm_csv_path=vlm_csv,
+        keras_model_path=keras_model,
+        keras_labels_path=keras_labels,
+    )
     annotator = EnsembleAnnotator(min_agreement=min_agreement, min_confidence=min_confidence)
 
     output_path = Path(output_csv)
@@ -839,7 +895,11 @@ def main():
     parser.add_argument("--images_dir", default=str(REPO_ROOT / "data" / "field_photos"), help="Dossier d'images")
     parser.add_argument("--output_csv", default=str(REPO_ROOT / "data" / "ensemble_annotations.csv"), help="CSV de sortie")
     parser.add_argument("--vlm_csv", default=str(REPO_ROOT / "data" / "field_labels.csv"), help="CSV VLM facultatif")
-    parser.add_argument("--use_keras", action="store_true", help="Inclure le modèle lourd Keras MobileNetV2")
+    parser.add_argument("--use_keras", action="store_true", help="Inclure le modèle lourd Keras MobileNetV2 (exige --keras_labels)")
+    parser.add_argument("--keras_model", default=None,
+                        help="Chemin du plant_disease_model.keras (défaut : racine du dépôt)")
+    parser.add_argument("--keras_labels", default=None,
+                        help="class_names.json des 38 classes, dans l'ordre de l'entraînement Colab")
     parser.add_argument("--no_hf", action="store_true", help="Désactiver les 5 modèles Hugging Face")
     parser.add_argument("--max_images", type=int, default=None, help="Nombre max d'images à traiter")
     parser.add_argument("--min_agreement", type=int, default=2, help="Nombre minimum de modèles d'accord")
@@ -858,6 +918,8 @@ def main():
         min_agreement=args.min_agreement,
         min_confidence=args.min_confidence,
         overwrite=args.overwrite,
+        keras_model=args.keras_model,
+        keras_labels=args.keras_labels,
     )
 
 

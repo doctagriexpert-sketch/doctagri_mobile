@@ -1,7 +1,13 @@
 # DoctAgri — Documentation Technique
 
-> Version 1.2 — Mai 2026  
+> Version 1.3 — révisée le 8 décembre 2026  
 > Audience : équipe de développement (Flutter, ML, backend)
+>
+> Cette révision aligne le document sur la table rase du pipeline de diagnostic
+> (`docs/technical-debt.md`, section « Diagnostic hors-domaine »). Les sections
+> 4, 5.1, 7.1, 13, 15 et 17 décrivaient deux modèles embarqués, un registre et
+> plusieurs couches d'arbitrage qui ne sont plus dans le dépôt. Le périmètre
+> réel du diagnostic est **la tomate et le maïs**, avec un seul modèle.
 
 ---
 
@@ -11,11 +17,11 @@
 2. [Architecture générale](#2-architecture-générale)
 3. [Structure des dossiers](#3-structure-des-dossiers)
 4. [Pipeline ML embarqué](#4-pipeline-ml-embarqué)
-   - 4.1 [Modèles TFLite](#41-modèles-tflite)
+   - 4.1 [Modèle TFLite embarqué](#41-modèle-tflite-embarqué)
    - 4.2 [ModelProfile & ModelCatalog](#42-modelprofile--modelcatalog)
-   - 4.3 [ModelManager — chargement multi-modèle](#43-modelmanager--chargement-multi-modèle)
+   - 4.3 [ModelManager — chargement des profils](#43-modelmanager--chargement-des-profils)
    - 4.4 [Prétraitement des images](#44-prétraitement-des-images)
-   - 4.5 [Stratégie d'inférence multi-modèle](#45-stratégie-dinférence-multi-modèle)
+   - 4.5 [Stratégie d'inférence — chemin unique](#45-stratégie-dinférence--chemin-unique)
 5. [Base de connaissances des maladies](#5-base-de-connaissances-des-maladies)
    - 5.1 [Schéma JSON](#51-schéma-json)
    - 5.2 [DiseaseInfo — entité domaine](#52-diseaseinfo--entité-domaine)
@@ -51,9 +57,9 @@
 |---|---|
 | **Offline-first** | Inférence locale TFLite + stockage Hive + file de sync |
 | **Accessibilité rurale** | TTS automatique, interface iconographique, faible consommation réseau |
-| **Multi-cultures** | Deux modèles embarqués couvrant manioc + 14 autres cultures |
+| **Périmètre de diagnostic** | Un seul modèle embarqué, 15 classes : tomate et maïs, plus une classe de rejet « Culture non reconnue » |
 | **Multilinguisme** | Français (FR), Éwé (EE), Kabyè (KAB) ; traductions Éwé via NLLB-200 |
-| **Extensibilité** | Catalogue de modèles déclaratif — ajouter un modèle = 4 fichiers |
+| **Extensibilité** | Catalogue de modèles déclaratif, mais un seul modèle est exécuté : voir §4.5 |
 
 ### Stack technologique
 
@@ -123,9 +129,7 @@ doctagri/
 │   │   ├── errors/                   # Failure classes (CacheFailure, ModelFailure…)
 │   │   ├── ml/
 │   │   │   ├── model_manager.dart    # ModelProfile, ModelCatalog, ModelManager
-│   │   │   ├── image_preprocessor.dart  # Resize + normalize en isolate
-│   │   │   ├── crop_registry.dart    # Mapping culture → modèle
-│   │   │   └── model_registry.dart   # Lecture de registry.json
+│   │   │   └── image_preprocessor.dart  # Resize + normalize en isolate
 │   │   ├── presentation/
 │   │   │   ├── app_shell.dart        # BottomNavBar + ShellRoute
 │   │   │   └── splash_screen.dart    # Init models + services
@@ -155,23 +159,22 @@ doctagri/
 │   └── l10n/                         # Fichiers ARB (en/fr)
 ├── assets/
 │   ├── models/
-│   │   ├── model.tflite              # Modèle cassava (6 classes, 224×224)
-│   │   ├── labels.txt                # Labels cassava (1 par ligne)
-│   │   ├── model_backup.tflite       # Sauvegarde avant quantification
-│   │   ├── registry.json             # Catalogue lisible des modèles
-│   │   └── plantvillage/
-│   │       ├── model_int8.tflite     # Modèle PlantVillage (39 classes, 160×160)
-│   │       └── class_names.json      # Labels PlantVillage (JSON array)
+│   │   └── tomate_mais/              # Le seul modèle embarqué
+│   │       ├── model.tflite          # 15 classes (dont le rejet), 224×224 float32, 6,1 Mo
+│   │       ├── class_names.json      # Labels (JSON array), ordre du modèle
+│   │       ├── config.json           # Source de vérité : version, sha256, entrée, seuils
+│   │       └── rapport.md            # Résultats de test par classe
 │   ├── data/
-│   │   ├── diseases_knowledge.json   # Base de connaissances (45 maladies)
+│   │   ├── diseases_knowledge.json   # Base de connaissances (46 fiches, cf. §5)
 │   │   └── crop_tips.json            # Conseils culturaux par culture
 │   └── images/
 │       └── logo.png
-├── ml/                               # Pipeline Python (hors app)
-│   ├── pipeline/                     # Scripts 01→06 + Makefile
+├── ml/                               # Outils Python (hors app)
+│   ├── pipeline/                     # Scripts 01→12 + Makefile (cf. §13)
+│   ├── notebooks/                    # Entraînement Colab du modèle embarqué
 │   ├── build_plantvillage_knowledge.py
-│   ├── datasets/representative/      # Données de calibration INT8
-│   └── models/                       # Modèles intermédiaires (.keras, .pb…)
+│   ├── datasets/                     # Ignoré par git
+│   └── models/tomate_mais/           # repartition.json du découpage d'entraînement
 ├── supabase/
 │   ├── migrations/                   # SQL versionné
 │   └── functions/
@@ -185,19 +188,64 @@ doctagri/
 
 ## 4. Pipeline ML embarqué
 
-### 4.1 Modèles TFLite
+### 4.1 Modèle TFLite embarqué
 
-Deux modèles sont embarqués dans l'APK/IPA :
+**Un seul** modèle est embarqué dans l'APK/IPA. Sa source de vérité est
+`assets/models/tomate_mais/config.json` : lire les valeurs là-bas plutôt que de
+les recopier ailleurs.
 
-| ID | Fichier | Classes | Entrée | Type | Taille | Source |
-|---|---|---|---|---|---|---|
-| `cassava` | `assets/models/model.tflite` | 6 | 224×224 uint8 | MobileNetV3 | ~8 MB | Entraînement interne |
-| `plantvillage` | `assets/models/plantvillage/model_int8.tflite` | 39 | 160×160 uint8 | MobileNet INT8 | ~4.9 MB | HuggingFace `Ashish094562/Plant-Disease-INT8-model` |
+| ID du profil | Fichier | Classes | Entrée | Base | Taille |
+|---|---|---|---|---|---|
+| `plantvillage` | `assets/models/tomate_mais/model.tflite` | 14 | 224×224 **float32** normalisé ImageNet | MobileNetV3Large | 6,1 Mo |
 
-**Classes cassava** (6) : CBB, CBSD, CGM, CMD, Healthy, Unknown  
-**Classes PlantVillage** (39) : Tomate (10 classes), Maïs (4), Pomme de terre (3), Piment (2), Apple (3), Cerise (2), Vigne (4), Orange (1), Pêche (1), Fraise (2), Soja (1), Courge (1), Framboise (1), Myrtille (1), `Background_without_leaves` (1)
+**Classes** (14) : maïs — cercosporiose, rouille commune, helminthosporiose,
+sain ; tomate — tache bactérienne, alternariose, mildiou, cladosporiose,
+septoriose, acariens, tache cible, TYLCV, mosaïque, sain.
 
-> **Classe spéciale** : `Background_without_leaves` signale que la photo ne contient pas de feuille analysable. Le code la détecte et retourne "Image inutilisable" plutôt qu'un faux diagnostic.
+> **Attention au prétraitement.** Ce modèle attend du **float32 normalisé
+> ImageNet**, pas de l'uint8 brut 0-255. Les deux modèles quantifiés entiers
+> qui attendaient de l'uint8 — `assets/models/model.tflite` (manioc, 6 classes)
+> et `assets/models/plantvillage/model_int8.tflite` (39 classes) — ont été
+> retirés du dépôt le 8 décembre 2026 (`docs/technical-debt.md`, ML-03).
+> Appliquer un prétraitement uint8 au modèle actif ne lève aucune erreur : le
+> diagnostic devient simplement faux.
+
+> **Le nom du profil ne correspond plus au modèle.** `ModelCatalog.plantVillage`
+> porte encore l'identifiant `'plantvillage'` alors qu'il charge
+> `assets/models/tomate_mais/` (tomate, maïs et classe de rejet). Cet identifiant ne
+> sert qu'aux traces de débogage : il n'est ni persisté dans l'historique Hive
+> ni envoyé à Supabase, donc le renommer n'a pas d'effet sur les données. Écart
+> consigné sous ML-04.
+
+> **Ce que le modèle sait refuser, et ce qu'il ne sait pas.** Depuis le
+> 10 décembre 2026, le modèle a une quinzième classe, `Autre___hors_perimetre`
+> (modèle embarqué : `tomate-mais-2026-12-11-731e20fa`, 11 décembre 2026). Quand elle sort en tête,
+> l'application affiche un refus — « Culture non reconnue », sans confiance,
+> sans traitement, sans demande de validation (`DiagnosisResult.isOutOfScope`,
+> `OutOfScopeResult`). Sur des cultures de laboratoire jamais vues, le faux
+> diagnostic passe de 0,885 à 0,112. Le modèle du 10 décembre, appris sur des
+> feuilles de laboratoire seulement, ne refusait que 40 % des photos du Togo
+> hors périmètre ; celui du 11 décembre a appris aussi 7 460 photos de champ
+> publiques : il refuse les 75 photos du Togo hors périmètre, manioc compris,
+> mais aussi les 4 photos de maïs du Togo et 73 % de vraies feuilles de tomate
+> et de maïs (ML-02, ML-07). Le refus ne couvre que ce qui ressemble aux
+> exemples de la classe (ML-05), et une image sans feuille reçoit encore
+> « Mildiou de la tomate » (ML-06). La correction passe par les données de la
+> classe de rejet, pas par un seuil. Il n'existe plus de classe
+> `Background_without_leaves` ni de rejet « image inutilisable » dans le code.
+
+> **La plante déclarée par l'agriculteur (depuis le 11 décembre 2026).** Avant
+> la photo, l'agriculteur choisit « Tomate », « Maïs » ou « Autre plante »
+> (`CropSelector`, écran caméra). « Autre plante » affiche le refus sans photo
+> ni inférence. Pour la tomate ou le maïs, `decideOutcome`
+> (`lib/features/diagnosis/domain/entities/crop_declaration.dart`) transforme
+> en refus un label `Tomato___*` / `Corn___*` d'une autre culture que celle
+> déclarée (« La photo ne ressemble pas à une feuille de maïs… »), sans
+> maladie, confiance ni traitement ; sinon le résultat du modèle est inchangé.
+> Ce n'est pas un détecteur de culture : la culture vient de l'agriculteur,
+> jamais d'une sortie du modèle. Le filet ne protège pas d'une mauvaise
+> déclaration. Voir l'ADR `docs/decisions/0002-declaration-de-culture.md` et
+> UI-03 dans `docs/technical-debt.md`.
 
 ### 4.2 ModelProfile & ModelCatalog
 
@@ -207,31 +255,40 @@ Deux modèles sont embarqués dans l'APK/IPA :
 
 ```dart
 class ModelProfile {
-  final String id;              // identifiant unique ('cassava', 'plantvillage')
+  final String id;              // identifiant unique ('plantvillage')
   final String displayName;     // nom affiché à l'utilisateur
   final String assetPath;       // chemin du .tflite dans les assets
   final String labelsAssetPath; // chemin des labels (.txt ou .json)
-  final int inputSize;          // dimension carrée (ex. 160 ou 224)
-  final List<double> mean;      // normalisation (ignorée pour les modèles uint8)
-  final List<double> std;       // normalisation (ignorée pour les modèles uint8)
-  final List<String> cultures;  // cultures couvertes (ex. ['Tomate', 'Maïs'])
+  final int inputSize;          // dimension carrée (224 pour le modèle actif)
+  final List<double> mean;      // normalisation ImageNet (utilisée : entrée float32)
+  final List<double> std;       // normalisation ImageNet (utilisée : entrée float32)
+  final List<String> cultures;  // cultures couvertes (['Tomate', 'Maïs'])
+  final double temperature;         // calibration, 1.0 = aucune transformation
+  final bool? outputsProbabilities; // null = auto-détection à l'inférence
 }
 ```
 
-`ModelCatalog` déclare statiquement tous les profils connus :
+`ModelCatalog` déclare statiquement les profils connus :
 
 ```dart
 class ModelCatalog {
-  static const ModelProfile cassava     = ModelProfile(id: 'cassava', ...);
-  static const ModelProfile plantVillage = ModelProfile(id: 'plantvillage', ...);
-  static const ModelProfile defaultProfile = plantVillage;   // actif par défaut
-  static const List<ModelProfile> all = [plantVillage, cassava];
+  static const ModelProfile plantVillage = ModelProfile(
+    id: 'plantvillage',
+    assetPath: 'assets/models/tomate_mais/model.tflite',
+    labelsAssetPath: 'assets/models/tomate_mais/class_names.json',
+    ...
+  );
+  static const ModelProfile defaultProfile = plantVillage;
+  static const List<ModelProfile> all = [plantVillage];
 }
 ```
 
-Pour ajouter un modèle, il suffit d'ajouter un `ModelProfile` à `ModelCatalog.all` — tout le reste (chargement, inférence, sélection) est automatique.
+Ajouter un `ModelProfile` à `ModelCatalog.all` le fait **charger**, mais pas
+voter : le pipeline de diagnostic n'exécute que `ModelManager.active` (§4.5).
+Faire voter un second modèle demanderait de réécrire la fusion, retirée le
+8 décembre 2026.
 
-### 4.3 ModelManager — chargement multi-modèle
+### 4.3 ModelManager — chargement des profils
 
 **Fichier** : `lib/core/ml/model_manager.dart`  
 **Classe** : `ModelManager` (singleton `ModelManager.instance`)
@@ -257,8 +314,8 @@ initialize()
 **`isReady`** : `bool get isReady => active != null`. Vérifié par la `HomePage` pour afficher une barre de progression pendant le chargement background, et par `DiagnosisRepositoryImpl` avant chaque inférence.
 
 **Parsing des labels** : la méthode `_parseLabels(String raw)` détecte automatiquement le format :
-- Si le contenu commence par `[` → JSON array (cas PlantVillage)
-- Sinon → une ligne par label (cas cassava)
+- Si le contenu commence par `[` → JSON array (cas du modèle actif, `class_names.json`)
+- Sinon → une ligne par label (format `.txt`, conservé par compatibilité ; plus aucun asset embarqué ne l'utilise)
 
 **`LoadedModel`** est le conteneur en mémoire : il regroupe `ModelProfile`, `Interpreter` TFLite et `List<String> labels`.
 
@@ -270,36 +327,76 @@ initialize()
 Le prétraitement s'exécute dans un **isolate Dart** via `compute()` pour ne pas bloquer le thread UI :
 
 ```
-preprocessImage(path, inputSize: 160)
+preprocessImage(path, inputSize: 224)   ← taille LUE dans le profil, jamais codée en dur
   └── isolate _preprocessIsolate(_PreprocessArgs)
         ├── img.decodeImage(bytes)          ← décodage JPEG/PNG
-        ├── img.copyResize(w: 160, h: 160)  ← redimensionnement
+        ├── correction d'orientation EXIF
+        ├── img.copyResize(w: 224, h: 224)  ← redimensionnement
         ├── Pour chaque pixel :
         │     uint8Pixels[i] = (R, G, B)     ← brut uint8 [0-255]
         │     float32Input[i] = (pixel - mean) / std  ← normalisé float32
         └── Retourne PreprocessedImage{uint8Pixels, float32Input}
 ```
 
-`PreprocessedImage` contient les deux représentations. `DiagnosisRepositoryImpl` choisit laquelle passer à TFLite selon le type du tenseur d'entrée (`TensorType.uint8` → `uint8Pixels.buffer`, sinon → `float32Input.buffer`).
+`PreprocessedImage` contient les deux représentations. `DiagnosisRepositoryImpl`
+choisit laquelle passer à TFLite selon le type du tenseur d'entrée
+(`TensorType.uint8` → `uint8Pixels.buffer`, sinon → `float32Input.buffer`). Ce
+double chemin est générique et conservé volontairement ; **le modèle embarqué
+aujourd'hui emprunte la branche float32**. Aucun modèle uint8 n'est embarqué.
 
-### 4.5 Stratégie d'inférence multi-modèle
+### 4.5 Stratégie d'inférence — chemin unique
 
 **Fichier** : `lib/features/diagnosis/data/repositories/diagnosis_repository_impl.dart`
 
-Lors de chaque appel à `analyzeImage(imagePath)`, **tous les modèles chargés** sont exécutés en séquence. Ensuite l'algorithme sélectionne le meilleur résultat :
+Depuis la table rase du 8 décembre 2026, `analyzeImage(imagePath)` suit **un
+chemin unique : une image, un modèle, un résultat**. Seul
+`ModelManager.active` est exécuté.
 
 ```
-Priorité 1 : le candidat dont le label a une entrée dans diseases_knowledge.json
-Priorité 2 (ex-aequo sur la connaissance) : la plus haute confiance
+analyzeImage(path)
+  ├── attente du chargement des modèles si nécessaire (cf. ci-dessous)
+  ├── preprocessImage(path, inputSize/mean/std LUS dans le profil actif)
+  ├── _runInferenceFor(active, preprocessed) → label, confiance, marge, entropie
+  ├── shouldRequestValidation(confiance, marge, entropie) → needsValidation
+  └── knowledgeRepository.getDiseaseByLabel(rawLabel)
+        ├── fiche trouvée  → DiagnosisResult complet
+        └── fiche absente  → libellé formaté, needsValidation = true
 ```
 
-Ce mécanisme assure que le modèle cassava (spécialisé, plus fiable sur le manioc) prime sur PlantVillage pour les cultures communes, tout en permettant à PlantVillage de couvrir les cultures non gérées par cassava.
+Ont été **retirés** de ce chemin, et il ne faut pas les réintroduire sans
+reprendre le problème de fond :
 
-**Seuil de confiance** : `kConfidenceThreshold = 0.5`. En dessous, `DiagnosisResult.needsValidation` est mis à `true`.
+| Retiré | Raison |
+|---|---|
+| Fusion multi-modèles et `_filterByDomain` | Un seul modèle est chargé : plus rien à arbitrer. |
+| `CultureDetector` (`lib/core/ml/culture_detector.dart`) | Utilisait la sortie du modèle suspect comme preuve de domaine : raisonnement circulaire. |
+| `shouldRejectAsBackground`, `isBackgroundLabel`, `backgroundProb` | Exigeaient la classe `Background_without_leaves`, absente du modèle actif. |
+| `kSupportedCultures` / `isCultureSupported` | Toutes les classes du modèle sont déjà dans le périmètre : ne pouvait jamais déclencher. |
+| `ModelRegistry` (`lib/core/ml/model_registry.dart`) et `assets/models/registry.json` | Registre que plus aucun code ne lisait. |
+
+**Signal d'incertitude** : `shouldRequestValidation` met
+`DiagnosisResult.needsValidation` à `true` si la confiance est sous
+`kConfidenceThreshold = 0.5`, **ou** la marge top1−top2 sous
+`kAmbiguityMargin = 0.1`, **ou** l'entropie normalisée au-dessus de
+`kMaxEntropyForConfidentDiagnosis = 0.6`. Il ne remplace jamais le diagnostic :
+il demande une confirmation humaine.
+
+> Ces trois seuils mesurent l'incertitude **à l'intérieur** des classes. Ils
+> ne peuvent pas détecter qu'une plante n'en relève pas. Reproduction chiffrée
+> dans ML-02 : à top-1 = 0,77 sur 14 classes, aucun des trois ne déclenche,
+> même dans le cas d'entropie maximale. Un refus (`Autre___hors_perimetre` en
+> tête) ne demande jamais de validation : il n'y a pas de diagnostic à
+> confirmer (`requestsValidationFor`).
 
 **Race condition au démarrage** : si l'utilisateur lance un diagnostic très rapidement après le lancement de l'app (avant que le chargement background des modèles soit terminé), `DiagnosisRepositoryImpl` attend jusqu'à **6 secondes** via une boucle de polling (250 ms × 24 tentatives) avant de retourner une `ModelFailure`. Cela couvre la grande majorité des appareils sans bloquer l'UI.
 
-**Softmax** : les logits bruts de chaque modèle passent par `_softmax()` avant sélection, ce qui normalise les sorties flottantes comme les sorties dé-quantifiées uint8.
+**Sortie du modèle** : le `.tflite` embarqué inclut sa couche softmax, donc sa
+sortie est déjà une distribution de probabilités. Lui appliquer un second
+softmax écraserait la confiance (99 % tomberait à ~17 % sur 14 ou 15 classes).
+`looksLikeProbabilities` détecte le cas et applique
+`temperatureScaleProbabilities` au lieu de `calibratedSoftmax`. Cette détection
+est le filet qui empêche le bug de revenir si un modèle est ajouté sans
+renseigner `outputsProbabilities`.
 
 ---
 
@@ -308,7 +405,18 @@ Ce mécanisme assure que le modèle cassava (spécialisé, plus fiable sur le ma
 ### 5.1 Schéma JSON
 
 **Fichier** : `assets/data/diseases_knowledge.json`  
-**Contenu** : tableau de 45 objets (39 PlantVillage + 6 cassava)
+**Contenu** : tableau de 46 objets.
+
+Seules **14** correspondent à une classe du modèle embarqué ; l'application ne
+peut donc afficher que celles-là via `getDiseaseByLabel`. Les 32 autres sont :
+`Autre___hors_perimetre`, la fiche de la future classe de rejet (ML-02), à
+conserver ; et 31 fiches orphelines (6 manioc, `Background_without_leaves`,
+24 autres cultures PlantVillage) héritées des modèles retirés. Elles ne sont
+jamais affichées, mais `getAllDiseases()` les envoie quand même à la traduction
+NLLB au démarrage. Constat consigné sous KB-01 dans
+`docs/technical-debt.md` : elles ne sont pas supprimées parce que le contenu
+agronomique a été sourcé à la main et resservira si le périmètre du modèle
+s'élargit.
 
 Chaque entrée suit ce schéma :
 
@@ -585,21 +693,29 @@ analyzeImage(imagePath)
  │    └─ Si non : polling 250 ms × max 24 = 6 s
  │         └─ Toujours non prêt → ModelFailure (message utilisateur)
  │
- ├─ Pour chaque LoadedModel dans _modelsToRun() :
- │    ├─ preprocessImage(imagePath, inputSize: profile.inputSize, ...)
- │    ├─ _runInferenceFor(loaded, preprocessed)
- │    │    ├─ Allouer output buffer (uint8 ou float32 selon tenseur)
- │    │    ├─ interpreter.run(input, output)
- │    │    ├─ Dé-quantifier si uint8 → List<double> logits
- │    │    ├─ _softmax(logits) → probabilités
- │    │    └─ Retourner (rawLabel, confidence)
- │    └─ Comparer avec best : préférer connaissance > confiance
+ ├─ loaded = ModelManager.active            ← UN SEUL modèle, pas de boucle
+ │    └─ Si null → ModelFailure
  │
- ├─ Si best == null → ModelFailure
- ├─ Si label contient 'background_without_leaves' → DiagnosisResult "Image inutilisable"
+ ├─ preprocessImage(imagePath, inputSize/mean/std LUS dans loaded.profile)
+ ├─ _runInferenceFor(loaded, preprocessed)
+ │    ├─ Allouer input buffer (uint8 ou float32 selon le tenseur d'ENTRÉE)
+ │    ├─ Allouer output buffer (uint8 ou float32 selon le tenseur de SORTIE)
+ │    ├─ interpreter.run(input, output)
+ │    ├─ Dé-quantifier si uint8 → List<double>
+ │    ├─ looksLikeProbabilities ? temperatureScaleProbabilities
+ │    │                         : calibratedSoftmax     ← jamais les deux
+ │    └─ Retourner (rawLabel, confidence, margin, entropy)
+ │
+ ├─ Si output == null → ModelFailure
+ ├─ shouldRequestValidation(confidence, margin, entropy) → needsValidation
  ├─ Si DiseaseInfo trouvé → DiagnosisResult riche (description, traitements, produits)
- └─ Sinon → DiagnosisResult minimal (label formaté, invitation à consulter agronome)
+ └─ Sinon → DiagnosisResult minimal, needsValidation = true
 ```
+
+Il n'y a plus de boucle sur plusieurs modèles, plus de comparaison
+« connaissance puis confiance », et plus de branche « Image inutilisable » :
+cette dernière cherchait un label `background_without_leaves` qu'aucun modèle
+embarqué ne produit. Voir §4.5 pour la liste complète de ce qui a été retiré.
 
 ### 7.2 DiagnosisProvider
 
@@ -632,18 +748,20 @@ class DiagnosisProvider extends ChangeNotifier {
 | `autoSpeakEnabled` | `bool` | Lecture automatique activée (défaut : true) |
 | `validationRequested` | `bool` | L'utilisateur a déclenché le partage WhatsApp |
 
-**Flux de `analyzeImage(imagePath)`** :
+**Flux de `analyzeImage(imagePath, declaredCrop: …)`** :
 1. Statut → `loading`, notifier les listeners
 2. Appel `repository.analyzeImage(imagePath)`
 3. En cas de succès :
-   a. Chercher `diseaseInfo` par `rawModelLabel` dans la base de connaissances
-   b. Si langue `'ee'` et traduction en cache : appliquer `withPlainExplanationOverride`
-   c. Construire `DiagnosisExplanation` via `DiagnosisExplanationBuilder`
-   d. Persister le diagnostic dans Hive (`historyRepository.saveLocally`)
-   e. Ajouter à la file de sync Supabase (`syncService`)
+   a. Appliquer la plante déclarée (`applyCropDeclaration`) : une culture du label qui ne correspond pas devient un refus
+   b. Chercher `diseaseInfo` par `rawModelLabel` dans la base de connaissances ; pour tout refus, la fiche de rejet `Autre___hors_perimetre`
+   c. Si langue `'ee'` et traduction en cache : appliquer `withPlainExplanationOverride`
+   d. Construire `DiagnosisExplanation` via `DiagnosisExplanationBuilder`
+   e. Selon `persistenceFor` : diagnostic et refus du modèle → Hive puis file de sync Supabase ; refus pour non-correspondance → Hive seulement
    f. Notifier les listeners (statut → `success`)
    g. Si `autoSpeakEnabled` : appeler `voiceService.speak(explanation.plainText)`
    h. Si langue `'ee'` et pas de cache NLLB : lancer `_fetchNllbBackground()` (fire-and-forget)
+
+`showOtherCropRefusal()` (plante déclarée « Autre plante ») construit le refus sans photo ni inférence, l'affiche et le lit, sans rien enregistrer.
 
 **API TTS exposée aux widgets** :
 
@@ -660,8 +778,8 @@ void setAutoSpeakEnabled(bool enabled)
 
 | Fichier | Route | Rôle |
 |---|---|---|
-| `camera_page.dart` | `/camera` | Capture ou import de photo |
-| `result_page.dart` | `/result` | Affichage du diagnostic |
+| `camera_page.dart` | `/camera` | Choix de la plante (`CropSelector`), puis capture ou import de photo |
+| `result_page.dart` | `/result` | Affichage du diagnostic ou du refus |
 | `history_page.dart` | `/history` | Historique des diagnostics |
 
 **Widgets clés dans `result_widgets.dart`** :
@@ -698,7 +816,7 @@ Le message formaté inclut : numéro de l'expert, nom de la maladie, fiabilité 
 
 ### Camera (`features/camera/`)
 
-Utilise `camera` (prévisualisation live) et `image_picker` (import depuis galerie). Navigue vers `/result` en passant le chemin local de l'image.
+Affiche d'abord `CropSelector` : trois grands boutons « Tomate », « Maïs », « Autre plante », avec la question lue à voix haute sur demande. La caméra n'est demandée qu'après le choix de la tomate ou du maïs ; le bouton retour ramène au choix. Utilise ensuite `camera` (prévisualisation live) et `image_picker` (import depuis galerie). Navigue vers `/result` avec une `DiagnosisRequest` : plante déclarée et chemin local de l'image, ou plante déclarée seule pour « Autre plante ».
 
 ### Home (`features/home/`)
 
@@ -795,7 +913,7 @@ Flags booléens simples pour activer/désactiver des fonctionnalités en runtime
 /                          ← HomePage  ┐
 /history                   ← HistoryPage ┘ ← ShellRoute (BottomNavBar)
 /camera                    ← CameraPage (navigation modale, hors shell)
-/result                    ← ResultPage (extra: imagePath String)
+/result                    ← ResultPage (extra: DiagnosisRequest, plante déclarée + image)
 /advice                    ← CropAdviceListPage
 /advice/:cropId            ← CropDetailPage
 /checkout                  ← CheckoutPage (extra: TreatmentProduct)
@@ -880,9 +998,14 @@ Situées dans `supabase/migrations/`, versionnées par timestamp. Inclure toute 
 
 ## 13. Pipeline Python ML (hors app)
 
-**Répertoire** : `ml/pipeline/`
+**Répertoire** : `ml/pipeline/`. Référence détaillée : `ml/README.md`.
 
-6 étapes enchaînées par le `Makefile` :
+Le modèle embarqué **ne vient pas de ce pipeline**. Il est entraîné et exporté
+par `ml/notebooks/doctagri_tomate_mais_notebook.ipynb` dans Google Colab, en
+float32. La procédure, y compris l'entraînement de la classe de rejet
+`Autre___hors_perimetre`, est dans `ml/README.md`.
+
+**Étapes 01 à 06 — chaîne de quantification INT8, non rejouable en l'état** :
 
 | Script | Étape | Description |
 |---|---|---|
@@ -891,7 +1014,21 @@ Situées dans `supabase/migrations/`, versionnées par timestamp. Inclure toute 
 | `03_quantize_int8.py` | Quantification | SavedModel → TFLite INT8 avec calibration |
 | `04_validate_accuracy.py` | Validation | Mesure de la perte de précision post-quantification |
 | `05_benchmark_device.py` | Benchmark | Simulation latence device mobile |
-| `06_package_artifact.py` | Package | Copie vers `assets/models/`, calcul SHA256, mise à jour `registry.json` |
+| `06_package_artifact.py` | Package | Empaquetage + SHA256. **Refuse d'écrire dans `assets/models/`** : il y recréerait la disposition retirée (modèle à la racine + `registry.json`) |
+
+Cette chaîne a produit l'ancien modèle manioc. Il lui manque
+`plant_disease_model.keras` (~395 Mo, exclu par `.gitignore`, non hébergé),
+`assets/models/labels.txt` (retiré du dépôt) et un jeu de test étiqueté. Les
+six cibles `make` correspondantes refusent de s'exécuter en l'expliquant.
+
+**Outils d'analyse 07 à 12** : décalage de domaine labo→terrain (07),
+étiquetage assisté par VLM (08), annotation par comité multi-modèles (09),
+évaluation terrain (10), vérification sur photos connues (11), assemblage du
+corpus de la classe de rejet (12). Les scripts 09, 10 et 12 exigent `data/`,
+ignoré par git.
+
+**`diagnose.py`** rejoue le verdict de l'application sur une image, en local,
+sans téléphone. C'est le moyen le plus rapide de voir ce que l'app répondrait.
 
 **Prérequis Python** :
 - Python **3.12** (TensorFlow n'est pas disponible sur 3.14+)
@@ -903,7 +1040,11 @@ Situées dans `supabase/migrations/`, versionnées par timestamp. Inclure toute 
 PYTHONIOENCODING=utf-8 py -3.12 ml/build_plantvillage_knowledge.py
 ```
 
-Ce script génère les 39 entrées PlantVillage et les fusionne dans `assets/data/diseases_knowledge.json`.
+Générateur **historique**. Les 39 fiches PlantVillage qu'il produit sont déjà
+dans `assets/data/diseases_knowledge.json` et y ont été corrigées à la main
+depuis. Relancer la fusion n'ajoute rien et écraserait ces corrections : le
+script liste donc ce qu'il changerait et n'écrit rien sans
+`--ecraser-les-fiches-corrigees`.
 
 ---
 
@@ -932,9 +1073,16 @@ Le monorepo utilise **Melos** (`melos.yaml`) pour gérer 10 packages isolés sou
 
 ```
 assets/models/<id>/
-├── model.tflite        ← le modèle quantifié
-└── class_names.json    ← JSON array de labels  (ou labels.txt)
+├── model.tflite        ← le modèle
+├── class_names.json    ← JSON array de labels, dans l'ordre du modèle
+├── config.json         ← version, sha256, forme et TYPE d'entrée, seuils, mesures
+└── rapport.md          ← résultats de test par classe
 ```
+
+`config.json` et `rapport.md` ne sont pas optionnels : ce sont eux qui évitent
+qu'un lecteur suppose le prétraitement. Ils doivent dire au minimum le **type
+du tenseur d'entrée** (float32 normalisé ou uint8 brut), le nombre de classes,
+et les mesures de généralisation hors périmètre.
 
 Déclarer le dossier dans `pubspec.yaml` :
 
@@ -954,34 +1102,43 @@ static const ModelProfile monNouveauModele = ModelProfile(
   displayName: 'Mon modèle (description)',
   assetPath: 'assets/models/mon_modele/model.tflite',
   labelsAssetPath: 'assets/models/mon_modele/class_names.json',
-  inputSize: 224,          // selon le modèle
+  inputSize: 224,          // selon le modèle, lu dans config.json
   cultures: ['MaCulture'],
+  outputsProbabilities: true,  // true si le .tflite inclut sa couche softmax
 );
 
 // Ajouter à la liste :
-static const List<ModelProfile> all = [plantVillage, cassava, monNouveauModele];
+static const List<ModelProfile> all = [plantVillage, monNouveauModele];
 ```
+
+Laisser `outputsProbabilities` à `null` est acceptable : l'auto-détection
+(`looksLikeProbabilities`) prend alors le relais à l'inférence. C'est le filet
+qui empêche un double softmax silencieux.
 
 ### Étape 3 — Ajouter les entrées de connaissance
 
 Pour chaque classe du nouveau modèle, ajouter une entrée dans `assets/data/diseases_knowledge.json` (voir [schéma §5.1](#51-schéma-json)).
 
-### Étape 4 — Mettre à jour registry.json
+### Étape 4 — Pas de registre
 
-Ajouter l'entrée dans `assets/models/registry.json` pour la traçabilité :
+Il n'y a plus de registre central. `assets/models/registry.json` et la classe
+`ModelRegistry` qui le lisait ont été retirés du dépôt le 8 décembre 2026
+(`docs/technical-debt.md`, ML-03) : le fichier déclarait un modèle `cassava`
+actif que `ModelCatalog.all` ne chargeait pas, et aucun code ne le lisait. La
+traçabilité d'un modèle vit désormais dans son propre
+`assets/models/<id>/config.json`.
 
-```json
-{
-  "id": "mon_modele",
-  "version": "1.0",
-  "num_classes": 10,
-  "sha256": "...",
-  "source": "...",
-  "released_at": "2026-06-01T00:00:00Z"
-}
-```
+### Ce que cela fait, et ce que cela ne fait pas
 
-**C'est tout.** `ModelManager.initialize()` chargera automatiquement le nouveau modèle au démarrage (en parallèle des autres), et `DiagnosisRepositoryImpl` l'incluera dans la stratégie multi-modèle.
+`ModelManager.initialize()` **charge** le nouveau modèle au démarrage, en
+parallèle des autres, et `ModelManager.active` peut le sélectionner.
+
+En revanche le pipeline de diagnostic n'exécute **qu'un seul modèle**, le
+profil actif : il n'y a plus de fusion ni d'arbitrage entre modèles (§4.5).
+Ajouter une entrée à `ModelCatalog.all` ne fait donc pas voter un second
+modèle. Faire voter plusieurs modèles demanderait de réécrire cette fusion — et
+de répondre d'abord à la question qui l'avait rendue inutile : arbitrer entre
+deux modèles à monde fermé ne crée pas de « je ne sais pas » (ML-02).
 
 ### Règle de validation
 
@@ -996,7 +1153,7 @@ Si un modèle existant produit un label non documenté (affiché comme "non docu
 ```jsonc
 {
   "model_label": "Tomato___Spider_mites Two-spotted_spider_mite",
-  // ↑ Copier exactement depuis class_names.json ou labels.txt
+  // ↑ Copier exactement depuis assets/models/<id>/class_names.json
   "culture": "Tomate",
   "display_name": "Acariens à deux points (Tomate)",
   "description": "Infestation d'acariens Tetranychus urticae...",
@@ -1097,7 +1254,8 @@ La `HomePage` affiche une barre de progression pendant le chargement ML et se me
 | TTS Éwé/Kabyè non natif | Prononciation approximative | Translittération automatique des caractères spéciaux + locale `fr-TG` |
 | `injection_container.config.dart` régénéré manuellement | Risque de désynchro DI | Toujours exécuter `build_runner` après modification d'une classe `@injectable` |
 | STT Éwé/Kabyè non disponible | Saisie vocale en français seulement | Locale `fr_TG` utilisée pour les deux langues locales |
-| Modèle cassava — 6 classes seulement | Ne couvre pas toutes les maladies du manioc | Compensé par PlantVillage (couverture générale) dans la stratégie multi-modèle |
+| Refus hors périmètre partiel | La classe de rejet ramène le faux diagnostic sur des cultures de laboratoire jamais vues de 0,885 à 0,112, et refuse presque toutes les photos de champ publiques jamais vues. Photos du Togo : non mesuré pour le modèle du 11 décembre (40 % de refus pour celui du 10 décembre) ; une image sans feuille reçoit encore une maladie. | Enrichir la classe de rejet (graminées, solanacées locales, photos sans feuille), mesurer avec `13_evaluer_terrain.py`, puis essai au champ (`docs/technical-debt.md`, ML-02, ML-05, ML-06) |
+| Exactitude de 96,8 % mesurée en laboratoire | PlantVillage a un fond uniforme ; le modèle retrouve la classe dans 68 % des cas en ne regardant que les bords de l'image (`devine_avec_les_bords_seuls = 0,676`) | Corpus terrain étiqueté, puis mesure par culture. `resultats_togo` vaut `null` à ce jour |
 | Traductions locales non vérifiées par des natifs | Qualité variable des explications vocales | Revue natif requise avant production |
 | Python 3.12 requis pour TensorFlow | Pipeline ML ne fonctionne pas sur Python 3.14+ | Utiliser explicitement `py -3.12` sur Windows |
 | NLLB-200 ne supporte pas le kabyè | Textes kabyè restent en français | Surveiller les futures versions du modèle |

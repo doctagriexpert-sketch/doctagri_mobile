@@ -6,6 +6,7 @@ import '../../../../core/services/language_service.dart';
 import '../../../../core/services/sync_service.dart';
 import '../../../../core/services/translation_service.dart';
 import '../../../../core/services/voice_service.dart';
+import '../../domain/entities/crop_declaration.dart';
 import '../../domain/entities/diagnosis_explanation.dart';
 import '../../domain/entities/diagnosis_result.dart';
 import '../../domain/entities/disease_info.dart';
@@ -74,7 +75,18 @@ class DiagnosisProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> analyzeImage(String imagePath) async {
+  /// Analyse la photo d'une plante déclarée tomate ou maïs. La déclaration
+  /// est appliquée à la réponse du modèle ([applyCropDeclaration]) : une
+  /// culture qui ne correspond pas devient un refus.
+  Future<void> analyzeImage(
+    String imagePath, {
+    required DeclaredCrop declaredCrop,
+  }) async {
+    if (declaredCrop == DeclaredCrop.other) {
+      showOtherCropRefusal();
+      return;
+    }
+
     _status = DiagnosisStatus.loading;
     _errorMessage = null;
     _diseaseInfo = null;
@@ -85,7 +97,7 @@ class DiagnosisProvider extends ChangeNotifier {
     final diagnosisEither = await repository.analyzeImage(imagePath);
 
     final failure = diagnosisEither.fold<Failure?>((f) => f, (_) => null);
-    final diagnosis = diagnosisEither.fold<DiagnosisResult?>(
+    final modelDiagnosis = diagnosisEither.fold<DiagnosisResult?>(
       (_) => null,
       (d) => d,
     );
@@ -97,19 +109,24 @@ class DiagnosisProvider extends ChangeNotifier {
       return;
     }
 
-    if (diagnosis == null) {
+    if (modelDiagnosis == null) {
       _status = DiagnosisStatus.error;
       _errorMessage = 'Résultat inattendu.';
       notifyListeners();
       return;
     }
 
+    final diagnosis = applyCropDeclaration(modelDiagnosis, declaredCrop);
+
     _status = DiagnosisStatus.success;
 
-    if (diagnosis.rawModelLabel != null) {
-      _diseaseInfo = knowledgeRepository.getDiseaseByLabel(
-        diagnosis.rawModelLabel!,
-      );
+    // Un refus, quel qu'il soit, affiche la fiche de rejet : jamais la fiche
+    // de la maladie que le modèle a répondue pour une autre culture.
+    final sheetLabel = diagnosis.isRefusal
+        ? kRejectionModelLabel
+        : diagnosis.rawModelLabel;
+    if (sheetLabel != null) {
+      _diseaseInfo = knowledgeRepository.getDiseaseByLabel(sheetLabel);
     }
 
     // Apply cached NLLB Ewe translation if available (Kabyè not in NLLB-200)
@@ -132,7 +149,15 @@ class DiagnosisProvider extends ChangeNotifier {
       langCode: langCode,
     );
 
-    await _persistAndSync(diagnosis);
+    switch (persistenceFor(diagnosis.outcome)) {
+      case DiagnosisPersistence.saveAndSync:
+        await _persistAndSync(diagnosis);
+      case DiagnosisPersistence.saveLocalOnly:
+        _result = diagnosis;
+        await historyRepository.saveDiagnosis(diagnosis);
+      case DiagnosisPersistence.none:
+        _result = diagnosis;
+    }
     notifyListeners();
 
     // Lecture automatique de l'explication courte dans la langue active.
@@ -148,6 +173,26 @@ class DiagnosisProvider extends ChangeNotifier {
         translationService.getCached(_diseaseInfo!.modelLabel, 'ee') == null) {
       _fetchNllbBackground(_diseaseInfo!);
     }
+  }
+
+  /// L'agriculteur a déclaré une autre plante que la tomate et le maïs :
+  /// refus immédiat, sans photo ni inférence, et rien n'est enregistré
+  /// ([persistenceFor]).
+  void showOtherCropRefusal() {
+    final refusal = otherCropRefusal();
+    _status = DiagnosisStatus.success;
+    _errorMessage = null;
+    _validationRequested = false;
+    _result = refusal;
+    _diseaseInfo = knowledgeRepository.getDiseaseByLabel(kRejectionModelLabel);
+    _explanation = _explanationBuilder.build(
+      result: refusal,
+      info: _diseaseInfo,
+      langCode: languageService.languageCode,
+    );
+    notifyListeners();
+
+    if (_autoSpeakEnabled) _speakExplanation();
   }
 
   void _fetchNllbBackground(DiseaseInfo info) {

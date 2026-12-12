@@ -151,7 +151,7 @@ function hooks() {
   };
 }
 const tick = () => new Promise(resolve => setImmediate(resolve));
-test('both sources load immediately; failed region change and late replies cannot reuse old data', async () => {
+test('all sources load immediately; failed region change and late replies cannot reuse old data', async () => {
   const h = hooks(), original = global.fetch, requests = [];
   global.fetch = (url, options) => new Promise(resolve => requests.push({ url, options, resolve }));
   try {
@@ -159,7 +159,7 @@ test('both sources load immediately; failed region change and late replies canno
     let lat = 10.8;
     const render = () => h.render(() => useRegionalEnvironment(lat, .2));
     render();
-    assert.equal(requests.length, 2);
+    assert.equal(requests.length, 5);
     requests[0].resolve({ ok: true, json: async () => ({ summary: { maxDrySpellDays: 15 } }) });
     await tick();
     assert.equal(render().weather.status, 'ready');
@@ -169,16 +169,28 @@ test('both sources load immediately; failed region change and late replies canno
     assert.equal(switched.weather.data, undefined);
     assert.ok(requests[0].options.signal.aborted);
     requests[1].resolve({ ok: true, json: async () => ({ soilMoistureM3M3: .3 }) });
-    requests[2].resolve({ ok: false, json: async () => ({ error: 'offline' }) });
-    requests[3].resolve({ ok: false, json: async () => ({ error: 'offline' }) });
+    requests[2].resolve({ ok: true, json: async () => ({ firstYear: 2006 }) });
+    requests[3].resolve({ ok: true, json: async () => ({ slopeDeg: 3 }) });
+    requests[4].resolve({ ok: true, json: async () => ({ availableMm: 40 }) });
+    requests[5].resolve({ ok: false, json: async () => ({ error: 'offline' }) });
+    requests[6].resolve({ ok: false, json: async () => ({ error: 'offline' }) });
+    requests[7].resolve({ ok: false, json: async () => ({ error: 'offline' }) });
+    requests[8].resolve({ ok: false, json: async () => ({ error: 'offline' }) });
+    requests[9].resolve({ ok: false, json: async () => ({ error: 'offline' }) });
     await tick();
     const failed = render();
     assert.equal(failed.weather.status, 'error');
     assert.equal(failed.soil.status, 'error');
     assert.equal(failed.soil.data, undefined);
+    assert.equal(failed.rainHistory.status, 'error');
+    assert.equal(failed.rainHistory.data, undefined);
+    assert.equal(failed.site.status, 'error');
+    assert.equal(failed.site.data, undefined);
+    assert.equal(failed.rootZone.status, 'error');
+    assert.equal(failed.rootZone.data, undefined);
     failed.retry();
     assert.equal(render().weather.status, 'loading');
-    assert.equal(requests.length, 6);
+    assert.equal(requests.length, 15);
   } finally { h.cleanup(); global.fetch = original; }
 });
 
@@ -200,6 +212,7 @@ test('page keeps manual soil edits across tabs and clears them on region change'
   const aliases = { react: h.react, '@/data/togoData': cropData, '@/lib/simulationEngine': engine,
     'lucide-react': await import('lucide-react') };
   aliases['@/lib/useRegionalEnvironment'] = load('src/lib/useRegionalEnvironment.ts', { react: h.react });
+  aliases['@/lib/season'] = load('src/lib/season.ts', { '@/data/togoData': cropData });
   const components = {};
   for (const name of ['Header','VisualMetrics','RotationSimulator','DownscalingPanel','InstitutionalTab','RuralInclusionTab','ClimateChart','FieldLocationSelector']) {
     components[name] = () => null;
@@ -211,7 +224,7 @@ test('page keeps manual soil edits across tabs and clears them on region change'
     const Page = load('src/app/page.tsx', aliases).default;
     const render = () => h.render(Page);
     let tree = render();
-    assert.equal(urls.length, 2);
+    assert.equal(urls.length, 5);
     assert.equal(findElement(tree, e => e.type === components.VisualMetrics), undefined);
     await tick(); tree = render();
     assert.equal(findElement(tree, e => e.type === components.VisualMetrics), undefined);
@@ -230,7 +243,7 @@ test('page keeps manual soil edits across tabs and clears them on region change'
     const panel = findElement(tree, e => e.type === components.DownscalingPanel);
     assert.deepEqual(panel.props.inputs, edited);
     assert.equal(panel.props.manual, true);
-    assert.equal(urls.length, 2); // Navigation does not refetch or reset inputs.
+    assert.equal(urls.length, 5); // Navigation does not refetch or reset inputs.
     findElement(tree, e => e.type === components.Header).props.onSelectRegion('Kara');
     tree = render();
     assert.equal(findElement(tree, e => e.type === components.VisualMetrics), undefined);
@@ -242,7 +255,7 @@ test('hydric yield follows the stated linear Ky relation without a hidden 25 per
   const result = engine.CropRotationEngine.simulateRotation(['Maïs'], 'Savanes', 0);
   const cycle = result.detailsCycles[0];
   const expected = cropData.CROP_DATABASE['Maïs'].rendementMoyenTHa *
-    Math.max(0, 1 - cycle.risqueStressPct / 100) * 1000 * 250;
+    Math.max(0, 1 - cycle.risqueStressPct / 100) * 1000 * cycle.prixKgFcfa;
   assert.ok(Math.abs(cycle.revenuEstimeFcfa - expected) < 500);
 });
 
@@ -271,7 +284,8 @@ test('active recommendation and main scenario have identical drought context and
   const seq = ['Maïs','Soja Biologique','Sorgho'];
   const main = engine.CropRotationEngine.simulateRotation(seq, context.regionName, context.pawPercent,
     context.weatherObservation, context.customPrices, context);
-  const wrapped = { ...engine, CropRotationEngine: { ...engine.CropRotationEngine,
+  const wrapped = { ...engine, simulateWithContext: (...args) => { const r=engine.simulateWithContext(...args); calls.push(r); return r; },
+    CropRotationEngine: { ...engine.CropRotationEngine,
     simulateRotation: (...args) => { const r=engine.CropRotationEngine.simulateRotation(...args); calls.push(r); return r; } } };
   const Component = load('src/components/RotationSimulator.tsx', {
     react: h.react, '@/data/togoData': cropData, '@/lib/simulationEngine': wrapped,

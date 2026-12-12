@@ -2,10 +2,12 @@
 
 import React from "react";
 import { DownscalingResult, RotationSimulationResult } from "@/lib/simulationEngine";
+import type { SowingAdvice } from "@/lib/season";
 
 interface VisualMetricsProps {
   downscaleResult: DownscalingResult;
   simResult: RotationSimulationResult;
+  sowing: SowingAdvice;
   viewMode: "farmer" | "expert";
 }
 
@@ -18,6 +20,7 @@ function toneOf(score: number): "good" | "warn" | "bad" {
 export const VisualMetrics: React.FC<VisualMetricsProps> = ({
   downscaleResult,
   simResult,
+  sowing,
   viewMode,
 }) => {
   const score = simResult.resilienceScore;
@@ -70,16 +73,17 @@ export const VisualMetrics: React.FC<VisualMetricsProps> = ({
         </dl>
       </section>
 
+      <section className="panel" aria-label="Semis">
+        <h3>Semis</h3>
+        <p className={sowing.ready ? "tone-good" : "tone-bad"}>{sowing.message}</p>
+      </section>
+
       <section className="readings" aria-label="Lectures du scénario">
         <article>
-          <h3>{farmer ? "Humidité du sol" : "Humidité estimée"}</h3>
+          <h3>{farmer ? "Humidité en surface" : "Humidité estimée en surface"}</h3>
           <p className="reading">{downscaleResult.smPercentage}%</p>
-          <p className={`reading-note ${downscaleResult.seedSafe ? "tone-good" : "tone-bad"}`}>
-            {farmer
-              ? downscaleResult.seedSafe
-                ? "Seuil hydrique atteint dans le scénario"
-                : "Seuil hydrique insuffisant dans le scénario"
-              : `${downscaleResult.smFine30mM3M3} m³/m³`}
+          <p className="reading-note">
+            {farmer ? "Estimation pour le premier centimètre du sol" : `${downscaleResult.smFine30mM3M3} m³/m³`}
           </p>
         </article>
 
@@ -98,11 +102,9 @@ export const VisualMetrics: React.FC<VisualMetricsProps> = ({
         </article>
 
         <article>
-          <h3>{farmer ? "Eau utile aux racines" : "Eau utile (PAW)"}</h3>
+          <h3>{farmer ? "Réserve en eau supposée" : "Réserve supposée (PAW)"}</h3>
           <p className="reading">{downscaleResult.pawPercent}%</p>
-          <p className={`reading-note ${downscaleResult.seedSafe ? "tone-good" : "tone-bad"}`}>
-            {downscaleResult.seedSafe ? "Seuil hydrique atteint" : "Seuil hydrique insuffisant"}
-          </p>
+          <p className="reading-note">Déduite de la surface, non mesurée aux racines</p>
         </article>
 
         <article>

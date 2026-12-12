@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../../domain/entities/crop_declaration.dart';
 import '../../domain/entities/diagnosis_result.dart';
 import '../../presentation/providers/diagnosis_provider.dart';
 import '../../../../core/constants/colors.dart';
@@ -129,16 +130,30 @@ class _HistoryPageState extends State<HistoryPage> {
                         style: AppTypography.caption,
                       ),
                       Gaps.v5,
-                      Text(
-                        "Confiance: ${(item.confidence * 100).toStringAsFixed(1)}%",
-                        style: TextStyle(
-                          color: item.confidence > 0.7
-                              ? AppColors.healthy
-                              : AppColors.warning,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 12,
+                      // Un refus n'a pas de confiance à afficher : un
+                      // pourcentage en vert se lirait comme une certitude.
+                      if (item.isRefusal)
+                        Text(
+                          item.outcome == DiagnosisOutcome.cropMismatch
+                              ? 'Aucun diagnostic : photo à reprendre'
+                              : 'Aucun diagnostic : ni tomate ni maïs',
+                          style: TextStyle(
+                            color: AppColors.primary,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 12,
+                          ),
+                        )
+                      else
+                        Text(
+                          "Confiance: ${(item.confidence * 100).toStringAsFixed(1)}%",
+                          style: TextStyle(
+                            color: item.confidence > 0.7
+                                ? AppColors.healthy
+                                : AppColors.warning,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 12,
+                          ),
                         ),
-                      ),
                     ],
                   ),
                   isThreeLine: true,

@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { MultiSensorDownscaler } from "@/lib/simulationEngine";
 import type { SoilInputs } from "@/lib/environment";
+import type { SowingAdvice } from "@/lib/season";
 
 interface EarthdataGranule {
   title: string;
@@ -27,7 +28,10 @@ interface DownscalingPanelProps {
   lat?: number;
   lon?: number;
   inputs: SoilInputs | null;
+  /** Origine de l'humidité et de la température affichées. */
+  moistureSource: string;
   manual: boolean;
+  sowing: SowingAdvice | null;
   onChange: (inputs: SoilInputs) => void;
   onUseProvider: () => void;
 }
@@ -35,7 +39,7 @@ interface DownscalingPanelProps {
 const FIELDS: { key: keyof SoilInputs; label: string; min: number; max: number; step: number }[] = [
   { key: "moisture", label: "Humidité volumique de surface", min: 0, max: 1, step: 0.01 },
   { key: "temperature", label: "Température de surface", min: -90, max: 90, step: 0.5 },
-  { key: "ndvi", label: "NDVI hypothétique", min: 0.1, max: 0.85, step: 0.01 },
+  { key: "ndvi", label: "Végétation (NDVI)", min: 0.1, max: 0.85, step: 0.01 },
 ];
 
 export function DownscalingPanel({
@@ -45,8 +49,10 @@ export function DownscalingPanel({
   lon,
   inputs,
   manual,
+  sowing,
   onChange,
   onUseProvider,
+  moistureSource,
 }: DownscalingPanelProps) {
   const [earthdata, setEarthdata] = useState<EarthdataState>({
     loading: false,
@@ -116,11 +122,11 @@ export function DownscalingPanel({
         <div>
           <h2>Estimation de l’humidité du sol & Super-Résolution</h2>
           <p className="lede">
-            La température et l’humidité proviennent du modèle Open-Meteo de surface (0 à 1 cm).
-            Le NDVI et la pente régionale sont des hypothèses de travail.
+            {moistureSource}
+            La végétation vient de NASA MODIS et la pente du relief NASA SRTM, quand ces sources répondent.
           </p>
         </div>
-        <span className="tag">{manual ? "Scénario manuel" : "Modèle et NDVI hypothétique"}</span>
+        <span className="tag">{manual ? "Scénario manuel" : "Estimation non validée"}</span>
       </div>
 
       {/* Cartouche NASA Earthdata officiel */}
@@ -241,11 +247,11 @@ export function DownscalingPanel({
 
       <div className="figures">
         <article>
-          <h3>Humidité estimée</h3>
+          <h3>Humidité estimée en surface</h3>
           <p>{result.smPercentage}%</p>
         </article>
         <article>
-          <h3>Eau disponible</h3>
+          <h3>Réserve supposée</h3>
           <p>{result.pawPercent}%</p>
         </article>
         <article>
@@ -253,11 +259,11 @@ export function DownscalingPanel({
           <p>{result.tvdi}</p>
         </article>
       </div>
-      <p className={result.seedSafe ? "tone-good" : "tone-bad"} style={{ margin: 0 }}>
-        {result.seedSafe
-          ? "Seuil hydrique du scénario atteint. Le semis reste à confirmer sur le terrain."
-          : "Seuil hydrique du scénario insuffisant. À vérifier sur le terrain."}
-      </p>
+      {sowing && (
+        <p className={sowing.ready ? "tone-good" : "tone-bad"} style={{ margin: 0 }}>
+          {sowing.message}
+        </p>
+      )}
     </section>
   );
 }

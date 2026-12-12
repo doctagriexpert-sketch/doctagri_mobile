@@ -5,18 +5,32 @@ Rejoue le VERDICT de l'app Flutter sur une image, en local, sans device.
 
 Réutilise app_inference.TFLiteModel (source unique alignée sur l'app) pour
 l'inférence, puis applique le MÊME arbre de décision que
-lib/features/diagnosis/data/repositories/diagnosis_repository_impl.dart :
+lib/features/diagnosis/data/repositories/diagnosis_repository_impl.dart.
 
-  1. prob(Background) > 0.25                      -> Image inutilisable
-  2. top-1 == Background_without_leaves           -> Image inutilisable
-  3. culture hors périmètre maraîcher             -> Culture non prise en charge
-  4. sinon                                        -> Diagnostic
-       + "validation recommandée" si  confiance < 0.5
-                                  OU  marge top1-top2 < 0.1
-                                  OU  entropie normalisée > 0.6
+Depuis la table rase du 8 décembre 2026 (voir docs/technical-debt.md), cet
+arbre tient en une seule branche — un modèle, un résultat :
 
-But : voir noir sur blanc ce que l'app dirait d'une image (tomate ou autre),
-sans émulateur ni téléphone.
+  1. Diagnostic
+       + "validation recommandée" si  confiance < 0.5           (kConfidenceThreshold)
+                                  OU  marge top1-top2 < 0.1     (kAmbiguityMargin)
+                                  OU  entropie normalisée > 0.6 (kMaxEntropyForConfidentDiagnosis)
+
+Ce qui a été retiré de ce script en même temps que du code Dart, et pourquoi :
+
+  - rejet « fond sans feuille » (prob(Background) > 0.25 et top-1 ==
+    `Background_without_leaves`) : exigeait une classe absente du modèle
+    actif, donc code mort ;
+  - filtre de culture (`kSupportedCultures` de `culture_detector.dart`) :
+    toutes les classes du modèle actif sont déjà dans le périmètre, le filtre
+    ne pouvait jamais déclencher.
+
+ATTENTION — ce que ce script ne dit PAS. Le modèle embarqué ne connaît que la
+tomate et le maïs. Sur n'importe quelle autre plante, son softmax répartit
+quand même 100 % entre ses 14 classes : il annonce une maladie de tomate ou de
+maïs. Un « DIAGNOSTIC FIABLE » affiché ici sur une feuille de manioc est donc
+le défaut ML-02, pas un succès. Les trois seuils ci-dessus mesurent
+l'incertitude À L'INTÉRIEUR des 14 classes, pas le fait que la plante n'en
+relève pas.
 
 Usage :
     py -3.12 ml/pipeline/diagnose.py chemin/vers/feuille_tomate.jpg
@@ -25,6 +39,7 @@ Dépendances : tensorflow (Python 3.12), Pillow, numpy.
 """
 
 import argparse
+import json
 import os
 import sys
 
@@ -39,47 +54,37 @@ from app_inference import TFLiteModel, normalized_entropy  # noqa: E402
 K_CONFIDENCE_THRESHOLD = 0.5
 K_AMBIGUITY_MARGIN = 0.1
 K_MAX_ENTROPY = 0.6
-K_BACKGROUND_REJECT = 0.25
-# culture_detector.dart — kSupportedCultures (option C, focus tomate)
-K_SUPPORTED_CULTURES = {"Tomato", "Potato", "Pepper,_bell", "Squash", "Corn"}
 
-# Affichage FR (lisibilité uniquement, ne change pas la logique).
+# Affichage FR (lisibilité uniquement, ne change pas la logique). Limité aux
+# cultures que le modèle actif peut nommer : toute autre entrée ici serait une
+# promesse que le modèle ne tient pas.
 CULTURE_FR = {
     "Tomato": "Tomate",
-    "Potato": "Pomme de terre",
-    "Pepper,_bell": "Piment/Poivron",
-    "Squash": "Courge",
     "Corn": "Maïs",
-    "Apple": "Pomme",
-    "Grape": "Vigne",
-    "Orange": "Orange",
-    "Peach": "Pêche",
-    "Cherry": "Cerise",
-    "Strawberry": "Fraise",
-    "Blueberry": "Myrtille",
-    "Raspberry": "Framboise",
-    "Soybean": "Soja",
-    "Cassava": "Manioc",
+    "Autre": "Hors périmètre",
 }
 
+# Classe de rejet entraînée dans le modèle : quand elle sort en tête, aucune
+# maladie n'est annoncée. La présenter comme une « correspondance forte »
+# ferait lire un refus comme un diagnostic.
+CLASSE_REJET = "Autre___hors_perimetre"
+
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-DEFAULT_MODEL = os.path.join(REPO_ROOT, "assets", "models", "plantvillage", "model_int8.tflite")
-DEFAULT_LABELS = os.path.join(REPO_ROOT, "assets", "models", "plantvillage", "class_names.json")
+MODEL_DIR = os.path.join(REPO_ROOT, "assets", "models", "tomate_mais")
+DEFAULT_MODEL = os.path.join(MODEL_DIR, "model.tflite")
+DEFAULT_LABELS = os.path.join(MODEL_DIR, "class_names.json")
+DEFAULT_CONFIG = os.path.join(MODEL_DIR, "config.json")
 
 
 def extract_culture(label: str):
-    """Réplique extractCultureFromLabel (culture_detector.dart)."""
+    """Préfixe de culture d'un label PlantVillage (`Corn___Common_rust` → `Corn`).
+
+    Sert uniquement à l'affichage : aucune décision n'en dépend plus.
+    """
     if "___" in label:
         prefix = label.split("___")[0].strip()
         return prefix or None
-    if label.lower().startswith("cassava "):
-        return "Cassava"
     return None
-
-
-def is_background(label: str) -> bool:
-    low = label.lower()
-    return "background" in low and "without" in low and "leaves" in low
 
 
 def verdict(probs: np.ndarray, labels: list) -> dict:
@@ -90,33 +95,22 @@ def verdict(probs: np.ndarray, labels: list) -> dict:
     margin = top1_conf - float(probs[top2_i])
     entropy = normalized_entropy(probs)
 
-    bg_prob = 0.0
-    for i, lab in enumerate(labels):
-        if is_background(lab):
-            bg_prob = float(probs[i])
-            break
-
-    # Arbre de décision (ordre identique à analyzeImage).
-    if bg_prob > K_BACKGROUND_REJECT:
-        decision = ("IMAGE INUTILISABLE", f"prob(Background)={bg_prob:.0%} > {K_BACKGROUND_REJECT:.0%}")
-    elif is_background(top1_label):
-        decision = ("IMAGE INUTILISABLE", "Background est la classe gagnante")
-    elif extract_culture(top1_label) not in K_SUPPORTED_CULTURES:
-        cult = extract_culture(top1_label)
-        fr = CULTURE_FR.get(cult, cult or "inconnue")
-        decision = ("CULTURE NON PRISE EN CHARGE", f"culture détectée = {fr} (hors périmètre)")
+    # Arbre de décision (ordre identique à shouldRequestValidation).
+    flags = []
+    if top1_conf < K_CONFIDENCE_THRESHOLD:
+        flags.append(f"confiance {top1_conf:.0%} < {K_CONFIDENCE_THRESHOLD:.0%}")
+    if margin < K_AMBIGUITY_MARGIN:
+        flags.append(f"marge {margin:.2f} < {K_AMBIGUITY_MARGIN}")
+    if entropy > K_MAX_ENTROPY:
+        flags.append(f"entropie {entropy:.2f} > {K_MAX_ENTROPY}")
+    if top1_label == CLASSE_REJET:
+        decision = ("REFUS — culture non reconnue",
+                    "le modèle a choisi sa classe de rejet : aucune maladie annoncée"
+                    + (f" ({' ; '.join(flags)})" if flags else ""))
+    elif flags:
+        decision = ("DIAGNOSTIC — validation recommandée", " ; ".join(flags))
     else:
-        flags = []
-        if top1_conf < K_CONFIDENCE_THRESHOLD:
-            flags.append(f"confiance {top1_conf:.0%} < {K_CONFIDENCE_THRESHOLD:.0%}")
-        if margin < K_AMBIGUITY_MARGIN:
-            flags.append(f"marge {margin:.2f} < {K_AMBIGUITY_MARGIN}")
-        if entropy > K_MAX_ENTROPY:
-            flags.append(f"entropie {entropy:.2f} > {K_MAX_ENTROPY}")
-        if flags:
-            decision = ("DIAGNOSTIC — validation recommandée", " ; ".join(flags))
-        else:
-            decision = ("DIAGNOSTIC FIABLE", "tous les signaux au vert")
+        decision = ("CORRESPONDANCE FORTE", "les trois seuils internes sont au vert")
 
     return {
         "order": order,
@@ -124,9 +118,37 @@ def verdict(probs: np.ndarray, labels: list) -> dict:
         "top1_conf": top1_conf,
         "margin": margin,
         "entropy": entropy,
-        "bg_prob": bg_prob,
         "decision": decision,
     }
+
+
+def _check_thresholds_against_config(config_path: str) -> None:
+    """Prévient si les seuils du modèle embarqué ne sont plus ceux codés ici.
+
+    `config.json` est produit avec le modèle et porte `regles_application`. Un
+    écart silencieux ferait mentir ce script sur le verdict de l'app.
+    """
+    if not os.path.exists(config_path):
+        return
+    try:
+        with open(config_path, encoding="utf-8") as fh:
+            rules = json.load(fh).get("regles_application", {})
+    except (OSError, ValueError) as exc:
+        print(f"[!] config.json illisible ({exc}) : seuils non vérifiés.")
+        return
+    attendus = {
+        "kConfidenceThreshold": K_CONFIDENCE_THRESHOLD,
+        "kAmbiguityMargin": K_AMBIGUITY_MARGIN,
+        "kMaxEntropyForConfidentDiagnosis": K_MAX_ENTROPY,
+    }
+    for nom, ici in attendus.items():
+        la_bas = rules.get(nom)
+        if la_bas is not None and abs(float(la_bas) - ici) > 1e-9:
+            print(
+                f"[!] Seuil {nom} : {ici} dans ce script, {la_bas} dans "
+                f"{os.path.basename(config_path)}. Le verdict affiché n'est "
+                "plus celui de l'application."
+            )
 
 
 def main():
@@ -134,6 +156,8 @@ def main():
     parser.add_argument("image", help="Chemin de l'image à diagnostiquer")
     parser.add_argument("--model", default=DEFAULT_MODEL)
     parser.add_argument("--labels", default=DEFAULT_LABELS)
+    parser.add_argument("--config", default=DEFAULT_CONFIG,
+                        help="config.json du modèle, pour vérifier les seuils")
     parser.add_argument("--temperature", type=float, default=1.0)
     parser.add_argument("--topk", type=int, default=5)
     args = parser.parse_args()
@@ -147,6 +171,10 @@ def main():
 
     if not os.path.exists(args.image):
         sys.exit(f"ERREUR: Image introuvable : {args.image}")
+    if not os.path.exists(args.model):
+        sys.exit(f"ERREUR: Modèle introuvable : {args.model}")
+
+    _check_thresholds_against_config(args.config)
 
     model = TFLiteModel(args.model, args.labels, temperature=args.temperature)
     probs = model.infer(args.image)
@@ -162,16 +190,24 @@ def main():
         lab = model.labels[int(i)]
         cult = extract_culture(lab)
         fr = CULTURE_FR.get(cult, cult or "?")
-        scope = "[OK]  " if cult in K_SUPPORTED_CULTURES else "[hors]"
-        print(f"  {rank}. {scope} {lab:<45} {probs[int(i)]:.1%}   [{fr}]")
+        print(f"  {rank}. {lab:<45} {probs[int(i)]:.1%}   [{fr}]")
     print()
     print(f"Signaux : confiance={v['top1_conf']:.1%}  "
-          f"marge={v['margin']:.2f}  entropie={v['entropy']:.2f}  "
-          f"bg={v['bg_prob']:.1%}")
+          f"marge={v['margin']:.2f}  entropie={v['entropy']:.2f}")
     print()
     title, why = v["decision"]
-    print(f"👉 VERDICT APP : {title}")
+    print(f"VERDICT APP : {title}")
     print(f"   ({why})")
+    print()
+    if CLASSE_REJET in model.labels:
+        print("Rappel : le modèle ne diagnostique que la tomate et le maïs. Sa classe de")
+        print("rejet ne refuse bien que ce qui ressemble à ses exemples : une plante ou")
+        print("une photo d'un genre jamais vu peut encore recevoir une maladie — voir")
+        print("ML-05 et ML-06 dans docs/technical-debt.md.")
+    else:
+        print("Rappel : le modèle ne connaît que la tomate et le maïs. Sur toute")
+        print("autre plante il répond quand même l'une de ses classes — voir")
+        print("ML-02 dans docs/technical-debt.md.")
     print()
 
 
