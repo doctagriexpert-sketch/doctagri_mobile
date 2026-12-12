@@ -2,11 +2,12 @@
 
 import React, { useState } from "react";
 import { generateSmsAdvisory } from "@/lib/simulationEngine";
+import type { SowingAdvice } from "@/lib/season";
 
 interface RuralInclusionTabProps {
   regionName: string;
   soilMoisturePct: number;
-  seedSafe: boolean;
+  sowing: SowingAdvice;
   crop1: string;
   crop2: string;
 }
@@ -20,7 +21,7 @@ const LANGUAGES = [
 export const RuralInclusionTab: React.FC<RuralInclusionTabProps> = ({
   regionName,
   soilMoisturePct,
-  seedSafe,
+  sowing,
   crop1,
   crop2,
 }) => {
@@ -29,7 +30,7 @@ export const RuralInclusionTab: React.FC<RuralInclusionTabProps> = ({
   const [ussdStep, setUssdStep] = useState<number>(0);
   const [isPlayingAudio, setIsPlayingAudio] = useState<boolean>(false);
 
-  const currentSms = generateSmsAdvisory(language, regionName, soilMoisturePct, seedSafe, crop1, crop2);
+  const currentSms = generateSmsAdvisory(language, regionName, soilMoisturePct, sowing.message, crop1, crop2);
 
   const handleKeypadPress = (key: string) => {
     if (phoneMode !== "ussd") return;
@@ -164,17 +165,13 @@ export const RuralInclusionTab: React.FC<RuralInclusionTabProps> = ({
                   {ussdStep === 2 && (
                     <>
                       <p>
-                        <strong>Humidité : {soilMoisturePct}%</strong>
+                        <strong>Humidité en surface : {soilMoisturePct}%</strong>
                       </p>
                       <p>Zone : {regionName}</p>
                     </>
                   )}
                   {ussdStep === 3 && (
-                    <p>
-                      {seedSafe
-                        ? "Seuil hydrique du scénario atteint."
-                        : "Vérification sur le terrain nécessaire."}
-                    </p>
+                    <p>{sowing.message}</p>
                   )}
                   {ussdStep === 4 && (
                     <p>

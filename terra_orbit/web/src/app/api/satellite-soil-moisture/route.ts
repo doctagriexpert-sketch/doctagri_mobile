@@ -10,9 +10,10 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "Coordonnées invalides" }, { status: 400 });
   }
   try {
+    // No cache: Next serves a stale entry while revalidating, and a stale hour is rejected below (502).
     // Current-hour model outputs, not SMAP or ECOSTRESS observations.
-    const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=soil_moisture_0_to_1cm,soil_temperature_0cm&forecast_hours=1&timezone=UTC`;
-    const response = await fetch(url, { next: { revalidate: 1800 }, signal: AbortSignal.timeout(10000) });
+    const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=soil_moisture_0_to_1cm,soil_temperature_0cm&forecast_hours=1&daily=precipitation_sum&forecast_days=16&timezone=UTC`;
+    const response = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(10000) });
     if (!response.ok) throw new Error(`Open-Meteo : HTTP ${response.status}`);
     const payload = await response.json();
     const hourly = payload.hourly ?? {};
@@ -26,10 +27,15 @@ export async function GET(request: NextRequest) {
         typeof temperature !== "number" || !Number.isFinite(temperature) || temperature < -90 || temperature > 90) {
       throw new Error("Open-Meteo : humidité ou température du sol absente, invalide ou périmée");
     }
+    const daily = payload.daily ?? {};
+    const forecast = (Array.isArray(daily.time) ? daily.time : []).map((dateIso: string, i: number) => {
+      const rain = daily.precipitation_sum?.[i];
+      return { dateIso, rainMm: typeof rain === "number" && Number.isFinite(rain) && rain >= 0 ? rain : null };
+    });
     const result: SoilData = {
       provider: "Open-Meteo — modèle météorologique (sélection automatique)",
       asOf: new Date(timestamp).toISOString(), depthCm: "0–1",
-      soilMoistureM3M3: moisture, surfaceTempC: temperature,
+      soilMoistureM3M3: moisture, surfaceTempC: temperature, forecast,
     };
     return NextResponse.json(result);
   } catch (error) {

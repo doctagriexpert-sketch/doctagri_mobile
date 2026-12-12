@@ -1,3 +1,5 @@
+import marketPrices from "./marketPrices.json";
+
 // Togo Agro-Ecological and Administrative Data Reference
 import togoCantonsRaw from "./togo_cantons.json";
 
@@ -9,6 +11,8 @@ export interface TogoRegion {
   lon: number;
   climat: string;
   regimePluviometrique: string;
+  /** Mois (1-12) de saison des pluies habituelle, d'après regimePluviometrique. */
+  moisPluvieux: number[];
   pluviometrieAnnuelleMoy: number;
   solDominant: string;
   reserveUtileSolMm: number;
@@ -29,6 +33,7 @@ export const TOGO_REGIONS: Record<string, TogoRegion> = {
     lon: 0.2078,
     climat: "Soudano-Sahélien",
     regimePluviometrique: "Monomodal (Mai - Octobre)",
+    moisPluvieux: [5, 6, 7, 8, 9, 10],
     pluviometrieAnnuelleMoy: 1050,
     solDominant: "Sols ferrugineux tropicaux lessivés (faible rétention)",
     reserveUtileSolMm: 85,
@@ -47,6 +52,7 @@ export const TOGO_REGIONS: Record<string, TogoRegion> = {
     lon: 1.1861,
     climat: "Soudano-Guinéen de transition",
     regimePluviometrique: "Monomodal (Mai - Octobre)",
+    moisPluvieux: [5, 6, 7, 8, 9, 10],
     pluviometrieAnnuelleMoy: 1200,
     solDominant: "Sols sur roches cristallines, lithosols et vertisols",
     reserveUtileSolMm: 95,
@@ -65,6 +71,7 @@ export const TOGO_REGIONS: Record<string, TogoRegion> = {
     lon: 1.1333,
     climat: "Guinéen de savane",
     regimePluviometrique: "Intermédiaire tendance monomodale (Avril - Octobre)",
+    moisPluvieux: [4, 5, 6, 7, 8, 9, 10],
     pluviometrieAnnuelleMoy: 1300,
     solDominant: "Sols ferrugineux tropicaux profonds",
     reserveUtileSolMm: 110,
@@ -83,6 +90,7 @@ export const TOGO_REGIONS: Record<string, TogoRegion> = {
     lon: 1.1292,
     climat: "Subéquatorial de montagne et forêt",
     regimePluviometrique: "Bimodal (Mars - Juillet & Septembre - Novembre)",
+    moisPluvieux: [3, 4, 5, 6, 7, 9, 10, 11],
     pluviometrieAnnuelleMoy: 1450,
     solDominant: "Sols ferrallitiques rouges et bruns profonds",
     reserveUtileSolMm: 135,
@@ -101,6 +109,7 @@ export const TOGO_REGIONS: Record<string, TogoRegion> = {
     lon: 1.2133,
     climat: "Subéquatorial côtier (Anomalie sèche du Dahomey Gap)",
     regimePluviometrique: "Bimodal (Avril - Juillet & Septembre - Novembre)",
+    moisPluvieux: [4, 5, 6, 7, 9, 10, 11],
     pluviometrieAnnuelleMoy: 900,
     solDominant: "Terres de barre (sols ferrallitiques sablo-argileux)",
     reserveUtileSolMm: 75,
@@ -124,6 +133,8 @@ export interface CropInfo {
   profondeurRacinaireM: number;
   besoinEauCycleMm: number;
   sensibiliteStressKy: number;
+  /** Part de la réserve utilisable sans stress (p, FAO-56 tableau 22 ; igname absente du tableau : 0,50 supposé). */
+  seuilTarissement: number;
   bilanAzoteKgHa: number;
   couvertureSolMaxPct: number;
   valeurCommercialeKgFcfa: number;
@@ -145,6 +156,7 @@ export const CROPS_DATA: Record<string, CropInfo> = {
     profondeurRacinaireM: 0.90,
     besoinEauCycleMm: 520,
     sensibiliteStressKy: 1.25,
+    seuilTarissement: 0.55,
     bilanAzoteKgHa: -85,
     couvertureSolMaxPct: 85,
     valeurCommercialeKgFcfa: 250,
@@ -164,6 +176,7 @@ export const CROPS_DATA: Record<string, CropInfo> = {
     profondeurRacinaireM: 0.70,
     besoinEauCycleMm: 450,
     sensibiliteStressKy: 0.85,
+    seuilTarissement: 0.50,
     bilanAzoteKgHa: 35,
     couvertureSolMaxPct: 90,
     valeurCommercialeKgFcfa: 420,
@@ -183,6 +196,7 @@ export const CROPS_DATA: Record<string, CropInfo> = {
     profondeurRacinaireM: 1.20,
     besoinEauCycleMm: 410,
     sensibiliteStressKy: 0.90,
+    seuilTarissement: 0.55,
     bilanAzoteKgHa: -50,
     couvertureSolMaxPct: 75,
     valeurCommercialeKgFcfa: 220,
@@ -202,6 +216,7 @@ export const CROPS_DATA: Record<string, CropInfo> = {
     profondeurRacinaireM: 0.60,
     besoinEauCycleMm: 320,
     sensibiliteStressKy: 0.75,
+    seuilTarissement: 0.45,
     bilanAzoteKgHa: 45,
     couvertureSolMaxPct: 95,
     valeurCommercialeKgFcfa: 500,
@@ -221,6 +236,7 @@ export const CROPS_DATA: Record<string, CropInfo> = {
     profondeurRacinaireM: 0.80,
     besoinEauCycleMm: 850,
     sensibiliteStressKy: 1.10,
+    seuilTarissement: 0.50,
     bilanAzoteKgHa: -110,
     couvertureSolMaxPct: 65,
     valeurCommercialeKgFcfa: 350,
@@ -240,6 +256,7 @@ export const CROPS_DATA: Record<string, CropInfo> = {
     profondeurRacinaireM: 1.10,
     besoinEauCycleMm: 680,
     sensibiliteStressKy: 0.85,
+    seuilTarissement: 0.65,
     bilanAzoteKgHa: -95,
     couvertureSolMaxPct: 70,
     valeurCommercialeKgFcfa: 300,
@@ -259,6 +276,7 @@ export const CROPS_DATA: Record<string, CropInfo> = {
     profondeurRacinaireM: 1.00,
     besoinEauCycleMm: 600,
     sensibiliteStressKy: 0.65,
+    seuilTarissement: 0.35,
     bilanAzoteKgHa: -60,
     couvertureSolMaxPct: 80,
     valeurCommercialeKgFcfa: 180,
@@ -270,6 +288,25 @@ export const CROPS_DATA: Record<string, CropInfo> = {
 };
 
 export const CROP_DATABASE = CROPS_DATA;
+
+export interface ReferencePrice {
+  price: number;
+  /** pam : médiane des marchés de la région ; indicatif : valeur de l'application, non vérifiée. */
+  source: "pam" | "indicatif";
+  markets?: number;
+}
+
+/** Prix de détail relevés par le PAM ; mise à jour : scripts/update-market-prices.cjs. */
+export const MARKET_PRICES: {
+  source: string; url: string; from: string; to: string;
+  prices: Record<string, Record<string, { price: number; markets: number; records: number }>>;
+} = marketPrices;
+
+export function referencePrice(regionName: string, cropName: string): ReferencePrice {
+  const market = MARKET_PRICES.prices[regionName]?.[cropName];
+  return market ? { price: market.price, source: "pam", markets: market.markets }
+    : { price: CROP_DATABASE[cropName].valeurCommercialeKgFcfa, source: "indicatif" };
+}
 export type CropData = CropInfo;
 
 export const ROTATION_PRESETS = [

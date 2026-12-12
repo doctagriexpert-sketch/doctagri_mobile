@@ -1,4 +1,5 @@
-import { TOGO_REGIONS, CROP_DATABASE, CropData } from "@/data/togoData";
+import { TOGO_REGIONS, CROP_DATABASE, CropData, referencePrice } from "@/data/togoData";
+import type { RainHistoryData } from "./environment";
 
 export interface RegionPedology {
   soilType: string;
@@ -158,7 +159,7 @@ export class MultiSensorDownscaler {
       Math.min(100.0, ((smFine - pedo.pwp) / (pedo.fc - pedo.pwp)) * 100.0)
     );
 
-    let stressLevel = "OPTIMAL (Sol hydraté en profondeur)";
+    let stressLevel = "OPTIMAL (Surface humide)";
     let seedSafe = true;
 
     if (pawPercent < 25.0) {
@@ -204,6 +205,8 @@ export interface CycleDetail {
   startDay: number;
   endDay: number;
   hydricYieldFactor: number;
+  /** Mois de semis simulé (1-12) ; absent en pluie uniforme, qui n'a pas de calendrier. */
+  sowingMonth?: number;
 }
 
 export interface RotationSimulationResult {
@@ -234,8 +237,14 @@ export interface SimulationContext {
   pawPercent: number;
   weatherObservation?: WeatherObservationInput;
   customPrices?: Record<string, number>;
+  /** Pluie uniforme, utilisée seulement sans rainHistory. */
   rainfallMmPerDay: number;
   slopeDeg: number;
+  /** Eau utile du sol (mm) ; à défaut, la valeur régionale. */
+  soilReserveMm?: number;
+  rainHistory?: Pick<RainHistoryData, "firstYear" | "dailyMm">;
+  /** Mois courant (1-12), requis avec rainHistory pour placer les semis. */
+  currentMonth?: number;
 }
 
 export const MODEL_VERSION = "exploratory-2";
@@ -291,6 +300,67 @@ export function selectRotationAlternatives(context: SimulationContext, constrain
   return { candidateCount: candidates.length, alternatives: selected };
 }
 
+/** Coefficient cultural Kc du jour : stades simplifiés 20 / 30 / 30 / 20 % du cycle. */
+function dailyKc(crop: CropData, day: number): number {
+  const progress = (day + 0.5) / crop.cycleJours;
+  if (progress < 0.2) return crop.kcIni;
+  if (progress < 0.5) return crop.kcIni + (crop.kcMid - crop.kcIni) * ((progress - 0.2) / 0.3);
+  if (progress < 0.8) return crop.kcMid;
+  return crop.kcMid + (crop.kcEnd - crop.kcMid) * ((progress - 0.8) / 0.2);
+}
+
+/** Part du réservoir atteinte par les racines : 25 % au semis (hypothèse), tout à mi-cycle. */
+function rootFraction(crop: CropData, day: number): number {
+  return Math.min(1, 0.25 + 0.75 * (day / (crop.cycleJours / 2)));
+}
+
+/**
+ * Rejoue une campagne sur chaque année de l'historique, puis fait la moyenne : les années
+ * sèches pèsent ainsi dans le résultat. Bilan d'eau journalier, réservoir limité à capacityMm.
+ * Stress FAO-56 (coefficient Ks) : sous le seuil (1 - p), la plante prélève de moins en moins.
+ */
+function simulateCampaign(
+  history: NonNullable<SimulationContext["rainHistory"]>,
+  sowingMonth: number,
+  crop: CropData,
+  initialMm: number,
+  capacityMm: number,
+  runoffFraction: number
+) {
+  const kc = Array.from({ length: crop.cycleJours }, (_, day) => dailyKc(crop, day));
+  const kcTotal = kc.reduce((sum, value) => sum + value, 0);
+  const stressBelowMm = kc.map((_, day) => capacityMm * rootFraction(crop, day) * (1 - crop.seuilTarissement));
+  const total = { rainMm: 0, consumedMm: 0, lostMm: 0, yieldFactor: 0 };
+  let years = 0;
+  const origin = Date.UTC(history.firstYear, 0, 1);
+  for (let year = history.firstYear; ; year++) {
+    const sowingDay = (Date.UTC(year, sowingMonth - 1, 1) - origin) / 86400000;
+    if (sowingDay + crop.cycleJours > history.dailyMm.length) break;
+    let stored = initialMm, rainMm = 0, consumedMm = 0, drainedMm = 0, complete = true;
+    for (let day = 0; day < crop.cycleJours; day++) {
+      const rain = history.dailyMm[sowingDay + day];
+      if (rain === null || rain === undefined) { complete = false; break; }
+      const effective = rain * (1 - runoffFraction);
+      const available = stored + effective;
+      const ks = Math.min(1, available / stressBelowMm[day]);
+      const used = Math.min(ks * crop.besoinEauCycleMm * kc[day] / kcTotal, available);
+      stored = Math.min(capacityMm, available - used);
+      rainMm += effective;
+      consumedMm += used;
+      drainedMm += available - used - stored;
+    }
+    if (!complete) continue;
+    years++;
+    total.rainMm += rainMm;
+    total.consumedMm += consumedMm;
+    total.lostMm += drainedMm + stored; // le reliquat est perdu avant le semis suivant
+    total.yieldFactor += Math.max(0, 1 - crop.sensibiliteStressKy * (1 - consumedMm / crop.besoinEauCycleMm));
+  }
+  if (!years) throw new Error("Historique de pluie inexploitable.");
+  return { rainMm: total.rainMm / years, consumedMm: total.consumedMm / years,
+    lostMm: total.lostMm / years, yieldFactor: total.yieldFactor / years };
+}
+
 export class CropRotationEngine {
   static simulateRotation(
     cropSequence: string[],
@@ -298,7 +368,7 @@ export class CropRotationEngine {
     soilInitialWaterPct: number = 55.0,
     weatherObservation?: WeatherObservationInput,
     customPrices?: Record<string, number>,
-    scenario?: Pick<SimulationContext, "rainfallMmPerDay"> & Partial<Pick<SimulationContext, "slopeDeg">>
+    scenario?: Pick<SimulationContext, "rainfallMmPerDay"> & Partial<Pick<SimulationContext, "slopeDeg" | "soilReserveMm" | "rainHistory" | "currentMonth">>
   ): RotationSimulationResult {
     if (!cropSequence.length || cropSequence.length > 3 || cropSequence.some(c => !CROP_DATABASE[c])) {
       throw new Error("Choisir une à trois cultures connues.");
@@ -314,7 +384,8 @@ export class CropRotationEngine {
         Object.values(customPrices ?? {}).some(p => !Number.isFinite(p) || p <= 0 || p > 5000)) {
       throw new Error("Hypothèse de pluie, pente ou prix invalide.");
     }
-    const ruSolRefMm = region.reserveUtileSolMm || 90;
+    const ruSolRefMm = scenario?.soilReserveMm ?? region.reserveUtileSolMm;
+    if (!Number.isFinite(ruSolRefMm) || ruSolRefMm <= 0) throw new Error("Réserve du sol invalide.");
 
     let cumulativeNitrogen = 0;
     let totalWaterNeededMm = 0;
@@ -326,6 +397,22 @@ export class CropRotationEngine {
 
     // One shared reference reservoir: carry millimetres, never create water when roots change.
     let storedWaterMm = soilInitialWaterPct / 100 * ruSolRefMm;
+
+    // Avec l'historique NASA, chaque culture est semée au mois le plus favorable de la prochaine
+    // saison des pluies (ou de ce qu'il en reste). Mois comptés depuis janvier.
+    const history = scenario?.rainHistory;
+    const isRainyMonth = (month: number) => region.moisPluvieux.includes((month % 12) + 1);
+    const nextSeasonStart = (from: number) => {
+      let month = from;
+      while (!isRainyMonth(month) || isRainyMonth(month + 11)) month++;
+      return month;
+    };
+    let sowing = 0;
+    const current = (scenario?.currentMonth ?? NaN) - 1;
+    if (history) {
+      if (!Number.isInteger(current) || current < 0 || current > 11) throw new Error("Mois courant invalide.");
+      sowing = isRainyMonth(current) ? current : nextSeasonStart(current);
+    }
 
     cropSequence.forEach((cropName, step) => {
       const crop: CropData = CROP_DATABASE[cropName] || CROP_DATABASE["Maïs"];
@@ -359,19 +446,35 @@ export class CropRotationEngine {
 
       cumulativeNitrogen += cropNBalance;
 
-      // Aggregate reservoir approximation, not the daily FAO-56 model.
-      const initialWaterInZone = storedWaterMm;
-      const seasonalRain = dailyRain * crop.cycleJours;
       const runoffFraction = Math.min(MODEL_ASSUMPTIONS.maxRunoff,
         MODEL_ASSUMPTIONS.runoffBase + slopeDeg * MODEL_ASSUMPTIONS.runoffPerSlopeDegree);
-      const effectiveRain = seasonalRain * (1.0 - runoffFraction);
+      let campaign: ReturnType<typeof simulateCampaign> | null = null;
+      let initialWaterInZone = storedWaterMm;
+      let sownNow = true;
+      if (history) {
+        // L'humidité d'aujourd'hui ne vaut que pour un semis ce mois-ci.
+        const reserveAt = (month: number) => (step === 0 && month === current ? storedWaterMm : 0);
+        let best = sowing;
+        for (let month = sowing; month === sowing || isRainyMonth(month); month++) {
+          const option = simulateCampaign(history, (month % 12) + 1, crop, reserveAt(month), ruSolRefMm, runoffFraction);
+          // À moins d'un point d'écart, le semis le plus précoce est gardé.
+          if (!campaign || option.yieldFactor > campaign.yieldFactor + 0.01) { campaign = option; best = month; }
+        }
+        initialWaterInZone = reserveAt(best);
+        sowing = best;
+        sownNow = best === current;
+      }
+      const sowingMonth = history ? (sowing % 12) + 1 : undefined;
+      if (history) sowing = nextSeasonStart(Math.ceil(sowing + crop.cycleJours / 30.44));
 
+      // Sans historique : réservoir agrégé sur tout le cycle, pluie uniforme.
+      const effectiveRain = campaign ? campaign.rainMm : dailyRain * crop.cycleJours * (1.0 - runoffFraction);
       const waterAvailableMm = initialWaterInZone + effectiveRain;
-      const actualEtMm = Math.min(needMm, waterAvailableMm);
+      const actualEtMm = campaign ? campaign.consumedMm : Math.min(needMm, waterAvailableMm);
 
       // Impact d'une poche de sécheresse observée par NASA POWER (jours consécutifs sans pluie)
       let droughtObservedPenalty = 0;
-      if (step === 0 && weatherObservation && weatherObservation.periodDays > 0 &&
+      if (step === 0 && sownNow && weatherObservation && weatherObservation.periodDays > 0 &&
           weatherObservation.validRainDaysCount === weatherObservation.periodDays &&
           weatherObservation.maxDrySpellDays !== null && weatherObservation.maxDrySpellDays >= 8) {
         droughtObservedPenalty = (weatherObservation.maxDrySpellDays - MODEL_ASSUMPTIONS.droughtThresholdDays) *
@@ -380,24 +483,25 @@ export class CropRotationEngine {
 
       // Déficit hydrique et impact sur rendement (FAO-33 Stewart)
       const waterDeficitRatio = Math.max(0.0, (needMm - actualEtMm) / needMm);
+      const hydricYieldFactor = campaign ? campaign.yieldFactor
+        : Math.max(0, 1 - crop.sensibiliteStressKy * waterDeficitRatio);
       const cropStressRisk = Math.min(
         100.0,
-        (waterDeficitRatio * crop.sensibiliteStressKy * 100.0) + monocultureStressBonus + droughtObservedPenalty
+        (1 - hydricYieldFactor) * 100.0 + monocultureStressBonus + droughtObservedPenalty
       );
       totalStressRisk += cropStressRisk;
 
       // Exact aggregate bookkeeping: excess becomes drainage, zero stays zero.
       const residualWater = Math.max(0.0, waterAvailableMm - actualEtMm);
-      storedWaterMm = Math.min(ruSolRefMm, residualWater);
-      const drainageMm = residualWater - storedWaterMm;
+      storedWaterMm = campaign ? 0 : Math.min(ruSolRefMm, residualWater);
+      const drainageMm = campaign ? campaign.lostMm : residualWater - storedWaterMm;
 
       // FAO-33 relative hydric response, followed by separate, uncalibrated scenario factors.
-      const hydricYieldFactor = Math.max(0, 1 - crop.sensibiliteStressKy * waterDeficitRatio);
       const droughtFactor = Math.max(0, 1 - droughtObservedPenalty / 100);
       const actualYieldTHa = crop.rendementMoyenTHa * hydricYieldFactor * droughtFactor * yieldMultiplier;
       const customPrice = customPrices?.[cropName];
       const isCustomPrice = typeof customPrice === "number" && customPrice > 0;
-      const unitPrice = isCustomPrice ? customPrice : crop.valeurCommercialeKgFcfa;
+      const unitPrice = isCustomPrice ? customPrice : referencePrice(regionName, cropName).price;
       const revenue = actualYieldTHa * 1000 * unitPrice;
       economicGrossRevenueFcfa += revenue;
 
@@ -413,7 +517,7 @@ export class CropRotationEngine {
         risqueStressPct: Number(cropStressRisk.toFixed(1)),
         initialWaterMm: initialWaterInZone, rainMm: effectiveRain, consumedWaterMm: actualEtMm,
         residualWaterMm: storedWaterMm, drainageMm, startDay, endDay: totalCropDuration,
-        hydricYieldFactor,
+        hydricYieldFactor, sowingMonth,
       });
     });
 
@@ -659,14 +763,14 @@ export function generateSmsAdvisory(
   language: "fr" | "ewe" | "kabye",
   regionName: string,
   soilMoisturePct: number,
-  seedSafe: boolean,
+  sowingMessage: string,
   crop1: string,
   crop2: string
 ): string {
   const translationNote = language === "fr" ? "" : "Traduction locale non validée : aperçu en français.\n";
   return `${translationNote}[SIMULATION TERRA-ORBIT — NON ENVOYÉ]
 Zone : ${regionName}
-Humidité estimée : ${soilMoisturePct}%
-Semis : ${seedSafe ? "seuil hydrique du scénario atteint ; à confirmer sur le terrain" : "seuil hydrique insuffisant ; vérification terrain nécessaire"}.
+Humidité estimée en surface : ${soilMoisturePct}%
+Semis : ${sowingMessage}
 Rotation explorée : ${crop2} après ${crop1}.`;
 }

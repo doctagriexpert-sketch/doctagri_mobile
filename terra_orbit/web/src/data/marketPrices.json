@@ -1,0 +1,118 @@
+{
+  "source": "PAM (WFP), prix de détail au Togo, licence CC BY-IGO",
+  "url": "https://data.humdata.org/dataset/wfp-food-prices-for-togo",
+  "from": "2025-11",
+  "to": "2026-10",
+  "prices": {
+    "Centrale": {
+      "Maïs": {
+        "price": 158,
+        "markets": 16,
+        "records": 125
+      },
+      "Sorgho": {
+        "price": 236,
+        "markets": 16,
+        "records": 119
+      },
+      "Niébé (Haricot)": {
+        "price": 529,
+        "markets": 15,
+        "records": 118
+      },
+      "Soja Biologique": {
+        "price": 276,
+        "markets": 16,
+        "records": 113
+      }
+    },
+    "Kara": {
+      "Maïs": {
+        "price": 155,
+        "markets": 20,
+        "records": 159
+      },
+      "Sorgho": {
+        "price": 234,
+        "markets": 20,
+        "records": 159
+      },
+      "Niébé (Haricot)": {
+        "price": 519,
+        "markets": 20,
+        "records": 158
+      },
+      "Soja Biologique": {
+        "price": 296,
+        "markets": 20,
+        "records": 158
+      }
+    },
+    "Maritime": {
+      "Maïs": {
+        "price": 182,
+        "markets": 34,
+        "records": 238
+      },
+      "Sorgho": {
+        "price": 315,
+        "markets": 29,
+        "records": 211
+      },
+      "Niébé (Haricot)": {
+        "price": 518,
+        "markets": 33,
+        "records": 232
+      },
+      "Soja Biologique": {
+        "price": 370,
+        "markets": 30,
+        "records": 210
+      }
+    },
+    "Plateaux": {
+      "Maïs": {
+        "price": 156,
+        "markets": 29,
+        "records": 250
+      },
+      "Sorgho": {
+        "price": 249,
+        "markets": 25,
+        "records": 207
+      },
+      "Niébé (Haricot)": {
+        "price": 412,
+        "markets": 28,
+        "records": 246
+      },
+      "Soja Biologique": {
+        "price": 303,
+        "markets": 27,
+        "records": 223
+      }
+    },
+    "Savanes": {
+      "Maïs": {
+        "price": 146,
+        "markets": 16,
+        "records": 131
+      },
+      "Sorgho": {
+        "price": 236,
+        "markets": 16,
+        "records": 137
+      },
+      "Niébé (Haricot)": {
+        "price": 568,
+        "markets": 16,
+        "records": 131
+      },
+      "Soja Biologique": {
+        "price": 342,
+        "markets": 16,
+        "records": 129
+      }
+    }
+  }
+}

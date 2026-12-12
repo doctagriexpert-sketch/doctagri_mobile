@@ -7,8 +7,9 @@ import {
   RECOMMENDED_ROTATIONS,
   CropData,
   RecommendedRotation,
+  referencePrice,
 } from "@/data/togoData";
-import { RotationSimulationResult, CropRotationEngine } from "@/lib/simulationEngine";
+import { RotationSimulationResult, SimulationContext, simulateWithContext } from "@/lib/simulationEngine";
 
 interface RotationSimulatorProps {
   cropSequence: string[];
@@ -20,9 +21,8 @@ interface RotationSimulatorProps {
   onUpdatePrice?: (cropName: string, price: number) => void;
   onResetPrice?: (cropName: string) => void;
   onResetAllPrices?: () => void;
-  regionName?: string;
-  pawPercent?: number;
-  context?: any;
+  /** Contexte du résultat principal : les cartes doivent utiliser exactement le même. */
+  context: SimulationContext;
 }
 
 const AUDIO_COPY: Record<"fr" | "ewe" | "kabye", string> = {
@@ -41,8 +41,6 @@ export const RotationSimulator: React.FC<RotationSimulatorProps> = ({
   onUpdatePrice,
   onResetPrice,
   onResetAllPrices,
-  regionName,
-  pawPercent,
   context,
 }) => {
   const cropList = Object.keys(CROP_DATABASE);
@@ -55,6 +53,11 @@ export const RotationSimulator: React.FC<RotationSimulatorProps> = ({
   };
 
   const seasonTitle = (index: number) => {
+    const sowingMonth = simResult.detailsCycles[index]?.sowingMonth;
+    if (sowingMonth) {
+      const month = new Date(Date.UTC(2000, sowingMonth - 1, 1)).toLocaleDateString("fr-FR", { month: "long", timeZone: "UTC" });
+      return `Saison ${index + 1}, semis en ${month}`;
+    }
     if (farmer) {
       return index === 0
         ? "Saison 1, grande pluie"
@@ -76,22 +79,12 @@ export const RotationSimulator: React.FC<RotationSimulatorProps> = ({
     return "Bouclier sécheresse";
   };
 
-  const region = regionName || simResult.region || "Savanes";
-  const paw = pawPercent ?? 55;
-
   const evaluatedRecommendations = RECOMMENDED_ROTATIONS.map((rec) => {
     const isCurrent =
       cropSequence[0] === rec.sequence[0] &&
       cropSequence[1] === rec.sequence[1] &&
       cropSequence[2] === rec.sequence[2];
-    const recSim = CropRotationEngine.simulateRotation(
-      rec.sequence,
-      region,
-      paw,
-      context?.weatherObservation,
-      customPrices,
-      context
-    );
+    const recSim = simulateWithContext(rec.sequence, context);
     const diffScore = recSim.resilienceScore - simResult.resilienceScore;
     const diffRevenue = recSim.revenuCumuleEstimeFcfa - simResult.revenuCumuleEstimeFcfa;
     const diffNitrogen = recSim.bilanAzoteTotalKgHa - simResult.bilanAzoteTotalKgHa;
@@ -113,7 +106,7 @@ export const RotationSimulator: React.FC<RotationSimulatorProps> = ({
           <p className="lede">
             {farmer
               ? "Choisissez les cultures pour voir si le sol s’enrichit et quel revenu le scénario indique."
-              : "Simulation agro-climatique sur trois saisons consécutives."}
+              : "Simulation agro-climatique sur trois saisons de culture successives."}
           </p>
         </div>
         <div className="choice-row" role="group" aria-label="Exemples de succession">
@@ -142,6 +135,7 @@ export const RotationSimulator: React.FC<RotationSimulatorProps> = ({
         {[0, 1, 2].map((cycleIdx) => {
           const selectedCrop = cropSequence[cycleIdx];
           const cropData: CropData = CROP_DATABASE[selectedCrop] || CROP_DATABASE["Maïs"];
+          const reference = referencePrice(context.regionName, selectedCrop);
           return (
             <div className="season" key={cycleIdx}>
               <div className="season-top">
@@ -169,9 +163,9 @@ export const RotationSimulator: React.FC<RotationSimulatorProps> = ({
                       type="button"
                       className="linkish-mini"
                       onClick={() => onResetPrice(selectedCrop)}
-                      title="Rétablir la mercuriale officielle ANSAT"
+                      title="Rétablir le prix de référence"
                     >
-                      ↺ Réf. ANSAT ({cropData.valeurCommercialeKgFcfa} F)
+                      ↺ Référence ({reference.price} F)
                     </button>
                   )}
                 </div>
@@ -182,7 +176,7 @@ export const RotationSimulator: React.FC<RotationSimulatorProps> = ({
                     min={50}
                     max={5000}
                     step={10}
-                    value={customPrices?.[selectedCrop] ?? cropData.valeurCommercialeKgFcfa}
+                    value={customPrices?.[selectedCrop] ?? reference.price}
                     onChange={(event) => {
                       const val = Number(event.target.value);
                       if (val > 0 && onUpdatePrice) onUpdatePrice(selectedCrop, val);
@@ -195,7 +189,9 @@ export const RotationSimulator: React.FC<RotationSimulatorProps> = ({
                   {customPrices && customPrices[selectedCrop] !== undefined ? (
                     <span className="custom-tag">✓ Prix réseau / marché local</span>
                   ) : (
-                    <span className="default-tag">Réf. ANSAT (modifiable)</span>
+                    <span className="default-tag">{reference.source === "pam"
+                      ? `Prix de détail PAM, ${context.regionName} (modifiable)`
+                      : "Prix indicatif non vérifié (modifiable)"}</span>
                   )}
                 </div>
               </div>
@@ -246,7 +242,7 @@ export const RotationSimulator: React.FC<RotationSimulatorProps> = ({
         <div className="custom-prices-notice">
           <span>ℹ Des prix personnalisés du marché local sont appliqués au calcul du revenu.</span>
           <button type="button" className="linkish-mini" onClick={onResetAllPrices}>
-            Rétablir toutes les mercuriales officielles ANSAT
+            Rétablir tous les prix de référence
           </button>
         </div>
       )}
