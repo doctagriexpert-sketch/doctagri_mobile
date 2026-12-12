@@ -300,10 +300,9 @@ export default function HomePage() {
             />
           )}
 
-          {activeTab === "fintech" && simResult && downscaleState && (
+          {activeTab === "fintech" && simResult && (
             <InstitutionalTab
-              resilienceScore={simResult.resilienceScore}
-              pawPercent={context?.pawPercent ?? downscaleState.pawPercent}
+              rotation={simResult}
               regionName={selectedRegion}
             />
           )}

@@ -73,8 +73,9 @@ test('la réserve de départ des simulations vient de SMAP, rapportée à la ré
   const page = await openPage({ weather: WET, moisture: .3, site: SITE, smap: SMAP });
   assert.equal(page.props('RotationSimulator').context.pawPercent, 45);
   for (const expected of [/SMAP/, /0,165/, /36 mm/, /45 %/, /08\/12\/2026/]) assert.match(page.text(), expected);
+  // Le crédit ne dépend plus de l'eau du jour : voir repayment.test.cjs.
   page.openTab('assurance');
-  assert.equal(page.props('InstitutionalTab').pawPercent, 45);
+  assert.equal(page.props('InstitutionalTab').pawPercent, undefined);
   // Le lit de semence est jugé sur la surface SMAP (0,082), pas sur Open-Meteo (0,3).
   assert.equal(page.props('VisualMetrics').downscaleResult.smapCoarseM3M3, 0.082);
 });

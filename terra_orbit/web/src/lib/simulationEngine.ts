@@ -207,6 +207,8 @@ export interface CycleDetail {
   hydricYieldFactor: number;
   /** Mois de semis simulé (1-12) ; absent en pluie uniforme, qui n'a pas de calendrier. */
   sowingMonth?: number;
+  /** Revenu de chaque année de pluie rejouée (année du semis) ; absent en pluie uniforme. */
+  revenusParAnnee?: { annee: number; revenuFcfa: number }[];
 }
 
 export interface RotationSimulationResult {
@@ -331,6 +333,7 @@ function simulateCampaign(
   const kcTotal = kc.reduce((sum, value) => sum + value, 0);
   const stressBelowMm = kc.map((_, day) => capacityMm * rootFraction(crop, day) * (1 - crop.seuilTarissement));
   const total = { rainMm: 0, consumedMm: 0, lostMm: 0, yieldFactor: 0 };
+  const yearly: { year: number; yieldFactor: number }[] = [];
   let years = 0;
   const origin = Date.UTC(history.firstYear, 0, 1);
   for (let year = history.firstYear; ; year++) {
@@ -354,11 +357,13 @@ function simulateCampaign(
     total.rainMm += rainMm;
     total.consumedMm += consumedMm;
     total.lostMm += drainedMm + stored; // le reliquat est perdu avant le semis suivant
-    total.yieldFactor += Math.max(0, 1 - crop.sensibiliteStressKy * (1 - consumedMm / crop.besoinEauCycleMm));
+    const yieldFactor = Math.max(0, 1 - crop.sensibiliteStressKy * (1 - consumedMm / crop.besoinEauCycleMm));
+    total.yieldFactor += yieldFactor;
+    yearly.push({ year, yieldFactor });
   }
   if (!years) throw new Error("Historique de pluie inexploitable.");
   return { rainMm: total.rainMm / years, consumedMm: total.consumedMm / years,
-    lostMm: total.lostMm / years, yieldFactor: total.yieldFactor / years };
+    lostMm: total.lostMm / years, yieldFactor: total.yieldFactor / years, yearly };
 }
 
 export class CropRotationEngine {
@@ -503,6 +508,9 @@ export class CropRotationEngine {
       const isCustomPrice = typeof customPrice === "number" && customPrice > 0;
       const unitPrice = isCustomPrice ? customPrice : referencePrice(regionName, cropName).price;
       const revenue = actualYieldTHa * 1000 * unitPrice;
+      // Même calcul, année par année : la moyenne cache les mauvaises années.
+      const revenusParAnnee = campaign?.yearly.map(({ year, yieldFactor }) => ({ annee: year,
+        revenuFcfa: Math.round(crop.rendementMoyenTHa * yieldFactor * droughtFactor * yieldMultiplier * 1000 * unitPrice) }));
       economicGrossRevenueFcfa += revenue;
 
       cropDetails.push({
@@ -517,7 +525,7 @@ export class CropRotationEngine {
         risqueStressPct: Number(cropStressRisk.toFixed(1)),
         initialWaterMm: initialWaterInZone, rainMm: effectiveRain, consumedWaterMm: actualEtMm,
         residualWaterMm: storedWaterMm, drainageMm, startDay, endDay: totalCropDuration,
-        hydricYieldFactor, sowingMonth,
+        hydricYieldFactor, sowingMonth, revenusParAnnee,
       });
     });
 
@@ -594,90 +602,6 @@ export class CropRotationEngine {
         "Risque de perte de récolte totale en cas de sécheresse de mi-saison. Résultat exploratoire à confronter aux observations terrain."
       );
     }
-  }
-}
-
-export interface CreditEvaluationResult {
-  statutCredit: string;
-  decisionCode: "GREEN_LIGHT" | "ORANGE_LIGHT" | "RED_LIGHT";
-  tauxDefautHistoriquePct: number;
-  tauxDefautProjetePct: number;
-  reductionRisquePct: number;
-  tauxInteretRecommandePct: number;
-  montantDemandeFcfa: number;
-  montantAccordeFcfa: number;
-  perteFinanciereEviteeFcfa: number;
-  avisAnalysteMifa: string;
-}
-
-export class ClimateCreditScorer {
-  static BASE_UNINSURED_DEFAULT_RATE = 22.5;
-
-  static evaluateLoanApplication(
-    agronomicResilienceScore: number,
-    pawPercent: number,
-    requestedAmountFcfa: number = 250000
-  ): CreditEvaluationResult {
-    const riskReductionFactor =
-      (agronomicResilienceScore / 100.0) *
-      (Math.min(100.0, pawPercent) / 100.0);
-    const projectedDefaultRate = Math.max(
-      3.5,
-      this.BASE_UNINSURED_DEFAULT_RATE * (1.0 - 0.85 * riskReductionFactor)
-    );
-
-    let status = "";
-    let interestRatePct = 16.5;
-    let decisionCode: "GREEN_LIGHT" | "ORANGE_LIGHT" | "RED_LIGHT" = "RED_LIGHT";
-    let recommendationBanque = "";
-    let maxLoanApproved = 0;
-
-    if (agronomicResilienceScore >= 70.0 && pawPercent >= 40.0) {
-      status = "SIMULATION — SCÉNARIO FAVORABLE";
-      interestRatePct = 9.5;
-      decisionCode = "GREEN_LIGHT";
-      recommendationBanque =
-        "Hypothèse favorable du modèle. Aucune éligibilité bancaire ou garantie MIFA n’est vérifiée.";
-      maxLoanApproved = requestedAmountFcfa;
-    } else if (agronomicResilienceScore >= 50.0 && pawPercent >= 25.0) {
-      status = "SIMULATION — SCÉNARIO CONDITIONNEL";
-      interestRatePct = 12.0;
-      decisionCode = "ORANGE_LIGHT";
-      recommendationBanque =
-        "Scénario intermédiaire : comparer les cultures avec un conseiller. Aucune décision de crédit.";
-      maxLoanApproved = Math.round(requestedAmountFcfa * 0.8);
-    } else {
-      status = "SIMULATION — SCÉNARIO DÉFAVORABLE";
-      interestRatePct = 16.5;
-      decisionCode = "RED_LIGHT";
-      recommendationBanque =
-        "Scénario défavorable selon les hypothèses du modèle. Le taux calculé n’est pas une probabilité de défaut validée.";
-      maxLoanApproved = 0;
-    }
-
-    const lossPreventedFcfa = Math.round(
-      requestedAmountFcfa *
-        ((this.BASE_UNINSURED_DEFAULT_RATE - projectedDefaultRate) / 100.0)
-    );
-
-    return {
-      statutCredit: status,
-      decisionCode,
-      tauxDefautHistoriquePct: this.BASE_UNINSURED_DEFAULT_RATE,
-      tauxDefautProjetePct: Number(projectedDefaultRate.toFixed(1)),
-      reductionRisquePct: Number(
-        (
-          ((this.BASE_UNINSURED_DEFAULT_RATE - projectedDefaultRate) /
-            this.BASE_UNINSURED_DEFAULT_RATE) *
-          100.0
-        ).toFixed(1)
-      ),
-      tauxInteretRecommandePct: interestRatePct,
-      montantDemandeFcfa: requestedAmountFcfa,
-      montantAccordeFcfa: maxLoanApproved,
-      perteFinanciereEviteeFcfa: lossPreventedFcfa,
-      avisAnalysteMifa: recommendationBanque,
-    };
   }
 }
 

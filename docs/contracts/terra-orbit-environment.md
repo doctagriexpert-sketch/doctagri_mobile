@@ -54,6 +54,8 @@ La route `satellite-soil-moisture` ajoute `forecast` (pluie quotidienne Open-Met
 
 ## Finance et compatibilité
 
+`assessRepayment` (`web/src/lib/repayment.ts`) lit `revenusParAnnee` de chaque cycle : revenu brut de chaque année de pluie rejouée (année du semis), même calcul que le revenu moyen affiché. Prêt versé au semis ; récolte au mois de semis + ⌊durée / 30,44 j⌋ ; échéance le mois suivant ; intérêts simples sur cette durée. Une année est difficile si part × revenu < échéance. Montant remboursable : le plus élevé couvert au moins ⌈0,8 × N⌉ années sur N, arrondi par défaut à 5 000 FCFA. Sans historique (pluie uniforme) : `null`, rien n’est évalué. Conditions invalides : erreur. L’eau du sol du jour n’intervient pas : elle ne vaut que pour un semis dans le mois. Revenus bruts, sans coût des intrants ; aucun taux de défaut n’est affiché sans données de remboursement réelles.
+
 Le champ web trompeur `sha256Hash` est remplacé par `auditFingerprint`. Identifiant non cryptographique de scénario incluant capital, anomalies, durée, bénéficiaire, opérateur, montant et date ; aucune preuve de paiement. Les APIs fournisseur changent de contrat uniquement avec leurs consommateurs web dans ce dépôt. Aucun consommateur externe n’est attesté.
 
 Python reste une autre démonstration. Ses messages et payloads d’assurance indiquent `SIMULATION_ONLY` et aucun transfert. La précision des modèles, l’intégration satellitaire et les traductions restent à valider.
